@@ -4,6 +4,7 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 
 /**
  * 受講生情報および受講生コース情報を扱うリポジトリです。
@@ -105,4 +106,32 @@ public interface StudentRepository {
   // ② XML側で、引数（studentCourse）のcourseNameを、SETのcourse_nameに入れる
   // ③ WHEREのidが一致するコース1行だけを更新する（コース名以外の列は変わらない）
   void updateStudentCourse(StudentCourse studentCourse);
+
+  /**
+   * 申込状況を全件検索します。
+   *
+   * @return 申込状況一覧（全件）
+   */
+  // XMLの同じ名前(searchAllStudentCourseStatusList)のSQLが実行される
+  // students_courses_statusテーブルの全行を取得し、各行をStudentCourseStatusに詰めてListで返す
+  List<StudentCourseStatus> searchAllStudentCourseStatusList();
+
+  /**
+   * 受講生IDに紐づく申込状況を検索します。
+   *
+   * @param studentId 受講生ID
+   * @return その受講生が持つコースの申込状況一覧
+   */
+  // 申込状況テーブルには受講生IDの列がないため、XML側でstudents_coursesテーブルとつなぎ合わせて(JOIN)絞り込む
+  List<StudentCourseStatus> searchStudentCourseStatusList(Integer studentId);
+
+  /**
+   * 申込状況を新規登録します。
+   * 採番されたidは引数に設定されます。
+   *
+   * @param studentCourseStatus 登録する申込状況
+   */
+  // XMLの同じ名前(registerStudentCourseStatus)の<insert>が実行される
+  // 追加後、自動採番されたidがstudentCourseStatusのidフィールドに反映される（useGeneratedKeys / keyProperty）
+  void registerStudentCourseStatus(StudentCourseStatus studentCourseStatus);
 }

@@ -52,6 +52,25 @@
     SELECT * FROM students_courses WHERE student_id = #{studentId}
   </select>
 
+  <!--  申込状況を全件検索します。-->
+  <!--  ① id="searchAllStudentCourseStatusList"：同名のJavaメソッドと結びつく -->
+  <!--  ② status列の文字列（TEMPORARYなど）は、MyBatisがApplicationStatusの同じ名前の定数に自動で変換する -->
+  <select id="searchAllStudentCourseStatusList" resultType="raisetech.StudentManagementSystem.data.StudentCourseStatus">
+    SELECT * FROM students_courses_status
+  </select>
+
+  <!--  受講生IDに紐づく申込状況を検索します。-->
+  <!--  ① 申込状況テーブルには受講生IDがないので、students_courses（sc）とJOINでつなぎ合わせる -->
+  <!--  ② ON：申込状況の student_course_id と、コースの id が同じ行どうしをつなぐ -->
+  <!--  ③ WHERE：つないだ結果から、コースの student_id が引数の studentId と同じものだけを残す -->
+  <!--  ④ SELECT scs.*：申込状況テーブル側の列だけを取り出す（コース側の列は不要なため） -->
+  <select id="searchStudentCourseStatusList" resultType="raisetech.StudentManagementSystem.data.StudentCourseStatus">
+    SELECT scs.*
+    FROM students_courses_status scs
+    JOIN students_courses sc ON sc.id = scs.student_course_id
+    WHERE sc.student_id = #{studentId}
+  </select>
+
   <!-- ==================== 登録（INSERT） ==================== -->
 
   <!-- 受講生を新規登録します。採番されたidは引数のstudentに設定されます。 -->
@@ -74,6 +93,15 @@
   <insert id="registerStudentCourse" useGeneratedKeys="true" keyProperty="id">
     INSERT INTO students_courses (student_id, course_name, course_start_at, course_end_at)
     VALUES (#{studentId}, #{courseName}, #{courseStartAt}, #{courseEndAt})
+  </insert>
+
+  <!-- 申込状況を新規登録します。採番されたidは引数に設定されます。 -->
+  <!-- ① #{studentCourseId}・#{status}：引数のstudentCourseStatusの値が入る -->
+  <!-- ② #{status}：ApplicationStatusの定数が、MyBatisによって名前の文字列（TEMPORARYなど）に変換されて保存される -->
+  <!-- ③ useGeneratedKeys / keyProperty：自動採番されたidをstudentCourseStatusのidフィールドに反映する -->
+  <insert id="registerStudentCourseStatus" useGeneratedKeys="true" keyProperty="id">
+    INSERT INTO students_courses_status (student_course_id, status)
+    VALUES (#{studentCourseId}, #{status})
   </insert>
 
   <!-- ==================== 更新（UPDATE） ==================== -->

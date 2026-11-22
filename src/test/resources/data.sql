@@ -42,6 +42,34 @@ INSERT INTO students_courses (id,student_id,course_name,course_start_at,course_e
 	 (24,19,'Javaコース','2026-11-06 15:50:08',NULL),
 	 (26,21,'Javaコース','2026-11-07 22:58:53','2027-11-07 22:58:53');
 
+
+-- 申込状況（id は 101 から始め、コースの id とわざと違う数字にしている）
+INSERT INTO students_courses_status (id,student_course_id,status) VALUES
+	 (101,1,'COMPLETED'),
+	 (102,2,'IN_PROGRESS'),
+	 (103,3,'CONFIRMED'),
+	 (104,4,'COMPLETED'),
+	 (105,5,'IN_PROGRESS'),
+	 (106,6,'TEMPORARY'),
+	 (107,7,'COMPLETED'),
+	 (108,8,'IN_PROGRESS'),
+	 (109,9,'IN_PROGRESS'),
+	 (110,10,'COMPLETED'),
+	 (111,11,'COMPLETED'),
+	 (112,12,'CONFIRMED'),
+	 (113,13,'IN_PROGRESS'),
+	 (114,14,'COMPLETED'),
+	 (115,15,'CONFIRMED'),
+	 (116,16,'IN_PROGRESS'),
+	 (117,17,'IN_PROGRESS'),
+	 (118,19,'TEMPORARY'),
+	 (119,20,'TEMPORARY'),
+	 (120,21,'TEMPORARY'),
+	 (121,23,'TEMPORARY'),
+	 (122,24,'TEMPORARY'),
+	 (123,26,'TEMPORARY');
+
 -- id を指定して登録したので、次の自動採番が既存の最大値の次から始まるようにする
 ALTER TABLE students ALTER COLUMN id RESTART WITH 22;
 ALTER TABLE students_courses ALTER COLUMN id RESTART WITH 27;
+ALTER TABLE students_courses_status ALTER COLUMN id RESTART WITH 124;

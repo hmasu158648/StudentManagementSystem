@@ -172,6 +172,16 @@ class StudentControllerTest {
   }
 
   @Test
+  void 受講生詳細の検索で受講生が見つからない場合_404とメッセージが返ること() throws Exception {
+    when(service.searchStudent(999))
+        .thenThrow(new StudentNotFoundException("受講生ID 999 の受講生は見つかりません。"));
+
+    mockMvc.perform(get("/student/{id}", 999))
+        .andExpect(status().isNotFound())
+        .andExpect(content().string("受講生ID 999 の受講生は見つかりません。"));
+  }
+
+  @Test
   void 受講生詳細の登録が実行できて_サービスの登録処理が１回呼ばれること() throws Exception {
     mockMvc.perform(post("/registerStudent")
             .contentType(MediaType.APPLICATION_JSON)

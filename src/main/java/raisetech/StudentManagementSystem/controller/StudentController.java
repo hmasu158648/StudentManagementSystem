@@ -92,7 +92,7 @@ public class StudentController {
                   schema = @Schema(implementation = StudentDetail.class))),
           @ApiResponse(responseCode = "400", description = "IDが数値以外、または0以下の場合",
               content = @Content),
-          @ApiResponse(responseCode = "500", description = "存在しないIDの場合は現状500（今後404に変更予定）",
+          @ApiResponse(responseCode = "404", description = "指定したIDの受講生が存在しない場合",
               content = @Content)
       })
   @GetMapping("/student/{id}")

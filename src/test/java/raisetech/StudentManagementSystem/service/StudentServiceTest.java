@@ -150,11 +150,13 @@ class StudentServiceTest {
   }
 
   @Test
-  void 受講生詳細の検索_存在しないIDの場合_NullPointerExceptionが発生しコース検索は呼ばれないこと() {
+  void 受講生詳細の検索_存在しないIDの場合_StudentNotFoundExceptionが発生しコース検索は呼ばれないこと() {
     Integer id = 999;
     when(repository.searchStudent(id)).thenReturn(null);
 
-    assertThrows(NullPointerException.class, () -> sut.searchStudent(id));
+    StudentNotFoundException exception =
+        assertThrows(StudentNotFoundException.class, () -> sut.searchStudent(id));
+    assertEquals("受講生ID 999 の受講生は見つかりません。", exception.getMessage());
     verify(repository, never()).searchStudentCourseList(any());
     verify(repository, never()).searchStudentCourseStatusList(any());
   }

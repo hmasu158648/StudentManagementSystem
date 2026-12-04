@@ -49,13 +49,17 @@ public class StudentService {
   /**
    * 受講生IDをもとに、受講生情報とその受講生に紐づくコース情報と申込状況を検索し、
    * 受講生詳細（StudentDetail）としてまとめて返します。
-   * 該当する受講生がいない場合は、NullPointerExceptionになります（今後、404・400に変更する予定）。
+   * 論理削除済みの受講生も、一覧と同じく返します。
    *
    * @param id 検索対象の受講生ID
    * @return 受講生情報とコース情報と申込状況をまとめた受講生詳細
+   * @throws StudentNotFoundException 指定したIDの受講生が存在しない場合
    */
   public StudentDetail searchStudent(Integer id) {
     Student student = repository.searchStudent(id);
+    if (student == null) {
+      throw new StudentNotFoundException("受講生ID " + id + " の受講生は見つかりません。");
+    }
     List<StudentCourse> studentsCourseList = repository.searchStudentCourseList(student.getId());
     List<StudentCourseStatus> studentCourseStatusList = repository.searchStudentCourseStatusList(student.getId());
     return new StudentDetail(student, studentsCourseList, studentCourseStatusList);

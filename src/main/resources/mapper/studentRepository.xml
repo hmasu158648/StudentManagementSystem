@@ -2,9 +2,45 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="raisetech.StudentManagementSystem.repository.StudentRepository">
 
-  <!-- 受講生を全件検索（論理削除済みを含む） -->
+  <!-- 条件に当てはまる受講生を検索（論理削除済みを含む。指定しなかった条件は使わない） -->
   <select id="search" resultType="raisetech.StudentManagementSystem.data.Student">
-    SELECT * FROM students
+    SELECT s.* FROM students s
+    <where>
+      <if test="name != null and name != ''">
+        AND s.name LIKE CONCAT('%', #{name}, '%')
+      </if>
+      <if test="kanaName != null and kanaName != ''">
+        AND s.kana_name LIKE CONCAT('%', #{kanaName}, '%')
+      </if>
+      <if test="area != null and area != ''">
+        AND s.area = #{area}
+      </if>
+      <if test="sex != null and sex != ''">
+        AND s.sex = #{sex}
+      </if>
+      <if test="minAge != null">
+        AND s.age &gt;= #{minAge}
+      </if>
+      <if test="maxAge != null">
+        AND s.age &lt;= #{maxAge}
+      </if>
+      <!-- コース名と申込状況は、同じ1つのコースで両方を満たすものを探す -->
+      <if test="(courseName != null and courseName != '') or status != null">
+        AND EXISTS (
+          SELECT 1
+          FROM students_courses sc
+          JOIN students_courses_status scs ON scs.student_course_id = sc.id
+          WHERE sc.student_id = s.id
+          <if test="courseName != null and courseName != ''">
+            AND sc.course_name LIKE CONCAT('%', #{courseName}, '%')
+          </if>
+          <if test="status != null">
+            AND scs.status = #{status}
+          </if>
+        )
+      </if>
+    </where>
+    ORDER BY s.id
   </select>
 
   <!-- 受講生をidで検索 -->

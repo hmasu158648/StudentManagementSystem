@@ -22,6 +22,7 @@ import jakarta.validation.Validator;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -32,6 +33,7 @@ import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.domain.StudentSearchCondition;
 import raisetech.StudentManagementSystem.exception.DuplicateStudentCourseException;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
@@ -82,11 +84,68 @@ class StudentControllerTest {
   private Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
   @Test
-  void 受講生詳細の一覧検索が実行できて_サービスの一覧検索が1回呼ばれること() throws Exception {
+  void 受講生詳細の一覧検索が条件なしで実行できて_空の条件でサービスが1回呼ばれること() throws Exception {
     mockMvc.perform(get("/studentList"))
         .andExpect(status().isOk());
 
-    verify(service, times(1)).searchStudentList();
+    ArgumentCaptor<StudentSearchCondition> captor =
+        ArgumentCaptor.forClass(StudentSearchCondition.class);
+    verify(service, times(1)).searchStudentList(captor.capture());
+    assertThat(captor.getValue()).isEqualTo(new StudentSearchCondition());
+  }
+
+  @Test
+  void 受講生詳細の一覧検索で_クエリパラメータが検索条件としてサービスに渡ること() throws Exception {
+    mockMvc.perform(get("/studentList")
+            .param("name", "山田")
+            .param("kanaName", "ヤマダ")
+            .param("area", "大阪府")
+            .param("sex", "男性")
+            .param("minAge", "20")
+            .param("maxAge", "30")
+            .param("courseName", "Java")
+            .param("status", "IN_PROGRESS"))
+        .andExpect(status().isOk());
+
+    ArgumentCaptor<StudentSearchCondition> captor =
+        ArgumentCaptor.forClass(StudentSearchCondition.class);
+    verify(service, times(1)).searchStudentList(captor.capture());
+    StudentSearchCondition actual = captor.getValue();
+    assertThat(actual.getName()).isEqualTo("山田");
+    assertThat(actual.getKanaName()).isEqualTo("ヤマダ");
+    assertThat(actual.getArea()).isEqualTo("大阪府");
+    assertThat(actual.getSex()).isEqualTo("男性");
+    assertThat(actual.getMinAge()).isEqualTo(20);
+    assertThat(actual.getMaxAge()).isEqualTo(30);
+    assertThat(actual.getCourseName()).isEqualTo("Java");
+    assertThat(actual.getStatus()).isEqualTo(ApplicationStatus.IN_PROGRESS);
+  }
+
+  @Test
+  void 受講生詳細の一覧検索で_年齢が負の数の場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(get("/studentList").param("minAge", "-1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。minAge：")));
+
+    verify(service, never()).searchStudentList(any());
+  }
+
+  @Test
+  void 受講生詳細の一覧検索で_年齢が数値でない場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(get("/studentList").param("maxAge", "abc"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("入力内容に誤りがあります。maxAge：値の形式が正しくありません"));
+
+    verify(service, never()).searchStudentList(any());
+  }
+
+  @Test
+  void 受講生詳細の一覧検索で_申込状況の名前が正しくない場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(get("/studentList").param("status", "ABC"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("入力内容に誤りがあります。status：値の形式が正しくありません"));
+
+    verify(service, never()).searchStudentList(any());
   }
 
   @Test

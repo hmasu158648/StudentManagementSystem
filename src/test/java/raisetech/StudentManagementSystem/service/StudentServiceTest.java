@@ -29,6 +29,7 @@ import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.domain.StudentSearchCondition;
 import raisetech.StudentManagementSystem.exception.DuplicateStudentCourseException;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
@@ -57,17 +58,19 @@ class StudentServiceTest {
   }
 
   @Test
-  void 受講生詳細の一覧検索_リポジトリとコンバーターの処理が適切に呼び出せていること() {
+  void 受講生詳細の一覧検索_受け取った条件でリポジトリを呼び_コンバーターの処理が適切に呼び出せていること() {
+    StudentSearchCondition condition = new StudentSearchCondition();
+    condition.setName("山田");
     List<Student> studentList = new ArrayList<>();
     List<StudentCourse> studentCourseList = new ArrayList<>();
     List<StudentCourseStatus> studentCourseStatusList = new ArrayList<>();
-    when(repository.search()).thenReturn(studentList);
+    when(repository.search(condition)).thenReturn(studentList);
     when(repository.searchAllStudentCoursesList()).thenReturn(studentCourseList);
     when(repository.searchAllStudentCourseStatusList()).thenReturn(studentCourseStatusList);
 
-    sut.searchStudentList();
+    sut.searchStudentList(condition);
 
-    verify(repository, times(1)).search();
+    verify(repository, times(1)).search(condition);
     verify(repository, times(1)).searchAllStudentCoursesList();
     verify(repository, times(1)).searchAllStudentCourseStatusList();
     verify(converter, times(1))
@@ -137,9 +140,10 @@ class StudentServiceTest {
 
   @Test
   void 受講生詳細の一覧検索_受講生の全件取得で例外が発生した場合_例外が投げられ後続の処理は呼ばれないこと() {
-    when(repository.search()).thenThrow(new RuntimeException("DBエラー"));
+    StudentSearchCondition condition = new StudentSearchCondition();
+    when(repository.search(condition)).thenThrow(new RuntimeException("DBエラー"));
 
-    assertThrows(RuntimeException.class, () -> sut.searchStudentList());
+    assertThrows(RuntimeException.class, () -> sut.searchStudentList(condition));
     verify(repository, never()).searchAllStudentCoursesList();
     verify(repository, never()).searchAllStudentCourseStatusList();
     verify(converter, never()).convertStudentDetails(any(), any(), any());

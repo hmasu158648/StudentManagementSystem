@@ -12,6 +12,7 @@ import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.domain.StudentSearchCondition;
 import raisetech.StudentManagementSystem.exception.DuplicateStudentCourseException;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
@@ -30,12 +31,16 @@ public class StudentService {
   private final StudentConverter converter;
 
   /**
-   * 受講生の一覧を全件取得し、受講生ごとのコース情報と申込状況をまとめた受講生詳細の一覧として返します。
+   * 条件に当てはまる受講生を検索し、受講生ごとのコース情報と申込状況をまとめた受講生詳細の一覧として返します。
+   * 条件がすべて空なら全件を返します。
+   * コース名や申込状況で絞り込んだ場合も、当てはまった受講生のすべてのコースと申込状況を返します。
    *
-   * @return 受講生詳細の一覧（全件）
+   * @param condition 検索条件
+   * @return 条件に当てはまる受講生詳細の一覧
    */
-  public List<StudentDetail> searchStudentList() {
-    List<Student> studentList = repository.search();
+  public List<StudentDetail> searchStudentList(StudentSearchCondition condition) {
+    List<Student> studentList = repository.search(condition);
+    // コースと申込状況は全件取得し、Converterが見つかった受講生の分だけを結びつける
     List<StudentCourse> studentsCourseList = repository.searchAllStudentCoursesList();
     List<StudentCourseStatus> studentCourseStatusList = repository.searchAllStudentCourseStatusList();
     return converter.convertStudentDetails(studentList, studentsCourseList, studentCourseStatusList);

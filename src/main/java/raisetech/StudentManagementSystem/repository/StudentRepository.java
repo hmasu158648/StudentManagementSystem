@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
+import raisetech.StudentManagementSystem.domain.StudentSearchCondition;
 
 /**
  * 受講生情報および受講生コース情報を扱うリポジトリです。
@@ -17,11 +18,14 @@ import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 public interface StudentRepository {
 
   /**
-   * 受講生を全件検索します（論理削除済みの受講生も含みます）。
+   * 条件に当てはまる受講生を検索します（論理削除済みの受講生も含みます）。
+   * 指定しなかった条件は使わないので、条件がすべて空なら全件を返します。
+   * 結果は、受講生ID（id）の小さい順に並びます。
    *
-   * @return 受講生一覧
+   * @param condition 検索条件
+   * @return 条件に当てはまる受講生の一覧（受講生ID順）
    */
-  List<Student> search();
+  List<Student> search(StudentSearchCondition condition);
 
   /**
    * 受講生をidで1人だけ検索します。

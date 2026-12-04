@@ -52,7 +52,8 @@ public class GlobalExceptionHandler {
   }
 
   /**
-   * MethodArgumentNotValidException（リクエストボディの入力チェック違反）を受け止め、400とメッセージを返します。
+   * MethodArgumentNotValidException（リクエストボディや検索条件の入力チェック違反）を受け止め、400とメッセージを返します。
+   * 検索条件の型変換の失敗（年齢に文字を送ったなど）もここに届きます。
    *
    * @param exception 発生したMethodArgumentNotValidException
    * @return ステータス400（Bad Request）と、違反した項目と理由
@@ -61,7 +62,9 @@ public class GlobalExceptionHandler {
   public ResponseEntity<String> handleMethodArgumentNotValidException(
       MethodArgumentNotValidException exception) {
     String details = exception.getBindingResult().getFieldErrors().stream()
-        .map(error -> error.getField() + "：" + error.getDefaultMessage())
+        // 型変換の失敗のメッセージには内部のクラス名が含まれるので、決まった文にする
+        .map(error -> error.getField() + "："
+            + (error.isBindingFailure() ? "値の形式が正しくありません" : error.getDefaultMessage()))
         .sorted()
         .collect(Collectors.joining("、"));
     return validationError(details);

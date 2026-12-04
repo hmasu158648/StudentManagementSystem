@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,6 +26,7 @@ import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentCourseStatusUpdateRequest;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.domain.StudentSearchCondition;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
@@ -40,27 +42,38 @@ public class StudentController {
   private final StudentService service;
 
   /**
-   * 受講生一覧を取得します。
-   * 受講生とコース情報と申込状況を全件取得し、受講生ごとの詳細情報にまとめて返します。
+   * 受講生一覧を、条件を指定して検索します。
+   * 条件はクエリパラメータで受け取ります。例：GET /studentList?name=山田&minAge=20
+   * 条件を何も指定しなければ、全件を返します。
    *
-   * @return 受講生詳細の一覧
+   * @param condition 検索条件（クエリパラメータ）
+   * @return 条件に当てはまる受講生詳細の一覧
    */
   @Operation(
-      summary = "受講生一覧取得",
+      summary = "受講生一覧取得（条件検索）",
       description = """
-          登録されている受講生の一覧を、各受講生のコース情報とあわせて取得します。
-          
+          受講生の一覧を、各受講生のコース情報と申込状況とあわせて取得します。条件を指定して絞り込めます。
+
+          - 条件を何も指定しなければ、全件を返します
+          - 複数の条件を指定した場合は、すべてに当てはまる受講生だけを返します
+          - 名前、カナ名、コース名は部分一致、地域、性別、申込状況は完全一致です
+          - コース名と申込状況を両方指定した場合は、同じ1つのコースで両方を満たす受講生を返します
+          - コース名や申込状況で絞り込んでも、その受講生のすべてのコースを返します
           - 削除済み（isDeleted が true）の受講生も含まれます
-          - 受講生が登録されていない場合は、空のリストを返します
+          - 当てはまる受講生がいない場合は、空のリストを返します
           """,
       responses = {
           @ApiResponse(responseCode = "200", description = "取得成功",
               content = @Content(mediaType = "application/json",
-                  array = @ArraySchema(schema = @Schema(implementation = StudentDetail.class))))
+                  array = @ArraySchema(schema = @Schema(implementation = StudentDetail.class)))),
+          @ApiResponse(responseCode = "400",
+              description = "年齢が負の数か数値でない、または申込状況の名前が正しくない場合",
+              content = @Content)
       })
   @GetMapping("/studentList")
-  public List<StudentDetail> getStudentList() {
-    return service.searchStudentList();
+  public List<StudentDetail> getStudentList(
+      @ParameterObject @Valid StudentSearchCondition condition) {
+    return service.searchStudentList(condition);
   }
 
   /**

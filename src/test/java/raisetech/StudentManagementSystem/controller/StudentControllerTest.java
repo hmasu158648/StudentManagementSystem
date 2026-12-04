@@ -32,6 +32,7 @@ import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.exception.DuplicateStudentCourseException;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
 import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
@@ -307,6 +308,20 @@ class StudentControllerTest {
                 """))
         .andExpect(status().isNotFound())
         .andExpect(content().string("受講生が見つかりません。"));
+  }
+
+  @Test
+  void コースの追加で同じ名前のコースがある場合_409とメッセージが返ること() throws Exception {
+    when(service.addStudentCourse(any(), any(StudentCourse.class)))
+        .thenThrow(new DuplicateStudentCourseException("同じ名前のコースがあります。"));
+
+    mockMvc.perform(post("/students/{studentId}/courses", 1)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "courseName": "AWSコース" }
+                """))
+        .andExpect(status().isConflict())
+        .andExpect(content().string("同じ名前のコースがあります。"));
   }
 
   @Test

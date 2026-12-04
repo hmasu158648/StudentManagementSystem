@@ -9,6 +9,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import raisetech.StudentManagementSystem.exception.DuplicateStudentCourseException;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
 import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
@@ -116,5 +117,18 @@ public class GlobalExceptionHandler {
       InvalidStatusChangeException exception) {
     log.warn("InvalidStatusChangeExceptionが発生しました：{}", exception.getMessage());
     return ResponseEntity.badRequest().body(exception.getMessage());
+  }
+
+  /**
+   * DuplicateStudentCourseException（同じ名前のコースをすでに持っている）を受け止め、409とメッセージを返します。
+   *
+   * @param exception 発生したDuplicateStudentCourseException
+   * @return ステータス409（Conflict）と、例外のメッセージ
+   */
+  @ExceptionHandler(DuplicateStudentCourseException.class)
+  public ResponseEntity<String> handleDuplicateStudentCourseException(
+      DuplicateStudentCourseException exception) {
+    log.warn("DuplicateStudentCourseExceptionが発生しました：{}", exception.getMessage());
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
   }
 }

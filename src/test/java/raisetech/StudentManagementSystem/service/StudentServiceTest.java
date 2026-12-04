@@ -29,6 +29,7 @@ import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.exception.DuplicateStudentCourseException;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
 import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
@@ -337,6 +338,25 @@ class StudentServiceTest {
 
     assertThrows(StudentNotFoundException.class,
         () -> sut.addStudentCourse(1, new StudentCourse()));
+    verify(repository, never()).registerStudentCourse(any());
+    verify(repository, never()).registerStudentCourseStatus(any());
+  }
+
+  @Test
+  void コースの追加_同じ名前のコースを持っている場合_DuplicateStudentCourseExceptionが発生し登録は呼ばれないこと() {
+    Student student = new Student();
+    student.setId(1);
+    student.setIsDeleted(false);
+    when(repository.searchStudent(1)).thenReturn(student);
+    StudentCourse existing = new StudentCourse();
+    existing.setCourseName("AWSコース");
+    when(repository.searchStudentCourseList(1)).thenReturn(List.of(existing));
+
+    StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setCourseName("AWSコース");
+
+    assertThrows(DuplicateStudentCourseException.class,
+        () -> sut.addStudentCourse(1, studentCourse));
     verify(repository, never()).registerStudentCourse(any());
     verify(repository, never()).registerStudentCourseStatus(any());
   }

@@ -192,7 +192,7 @@ public class StudentController {
           - 送るのはコース名（courseName）だけです。コースIDなどを送っても使いません
           - コースの開始日時には追加時の日時、終了日時にはその1年後が自動でセットされます
           - 申込状況は、仮申込（TEMPORARY）で作られます
-          - 同じ名前のコースも追加できます
+          - その受講生が、名前が完全に同じコースをすでに持っている場合は409で、何も登録しません
           - 受講生が存在しない、または削除済み（isDeleted が true）の場合は404で、何も登録しません
           - コース追加後の受講生詳細（すべてのコースと申込状況を含む）を返します
           """,
@@ -213,6 +213,9 @@ public class StudentController {
               content = @Content),
           @ApiResponse(responseCode = "404",
               description = "受講生が存在しない、または削除済みの場合",
+              content = @Content),
+          @ApiResponse(responseCode = "409",
+              description = "同じ名前のコースをすでに持っている場合",
               content = @Content)
       })
   @PostMapping("/students/{studentId}/courses")

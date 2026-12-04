@@ -21,13 +21,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentCourseStatusUpdateRequest;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
- * 受講生の一覧取得・検索・新規登録・更新・申込状況の変更・コースの削除に関するリクエストを受け付けるRESTコントローラーです。
+ * 受講生の一覧取得・検索・新規登録・更新・コースの追加・申込状況の変更・コースの削除に関するリクエストを受け付けるRESTコントローラーです。
  * 処理結果は画面（テンプレート）ではなく、JSONなどのレスポンスボディとして返します。
  */
 @Tag(name = "受講生管理", description = "受講生とコース情報を扱うAPI")
@@ -173,6 +174,54 @@ public class StudentController {
   public ResponseEntity<String> updateStudent(@RequestBody @Valid StudentDetail studentDetail) {
     service.updateStudent(studentDetail);
     return ResponseEntity.ok("更新処理が成功しました");
+  }
+
+  /**
+   * 登録済みの受講生に、コースを1つ追加します。
+   * 例：POST /students/1/courses に、本文 {"courseName": "Javaコース"} を送ります。
+   *
+   * @param studentId     受講生ID（URLに含まれる）
+   * @param studentCourse 追加するコース情報（リクエストボディ。使うのはコース名だけ）
+   * @return コース追加後の受講生詳細（ステータス200）
+   */
+  @Operation(
+      summary = "コースの追加",
+      description = """
+          登録済みの受講生に、コースを1つ追加します。
+
+          - 送るのはコース名（courseName）だけです。コースIDなどを送っても使いません
+          - コースの開始日時には追加時の日時、終了日時にはその1年後が自動でセットされます
+          - 申込状況は、仮申込（TEMPORARY）で作られます
+          - 同じ名前のコースも追加できます
+          - 受講生が存在しない、または削除済み（isDeleted が true）の場合は404で、何も登録しません
+          - コース追加後の受講生詳細（すべてのコースと申込状況を含む）を返します
+          """,
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+          description = "追加するコース",
+          required = true,
+          content = @Content(mediaType = "application/json",
+              schema = @Schema(implementation = StudentCourse.class),
+              examples = @ExampleObject(name = "追加例", value = """
+                  { "courseName": "AWSコース" }
+                  """))),
+      responses = {
+          @ApiResponse(responseCode = "200", description = "追加成功",
+              content = @Content(mediaType = "application/json",
+                  schema = @Schema(implementation = StudentDetail.class))),
+          @ApiResponse(responseCode = "400",
+              description = "IDが0以下、コース名が空、またはコース名が51文字以上の場合",
+              content = @Content),
+          @ApiResponse(responseCode = "404",
+              description = "受講生が存在しない、または削除済みの場合",
+              content = @Content)
+      })
+  @PostMapping("/students/{studentId}/courses")
+  public ResponseEntity<StudentDetail> addStudentCourse(
+      @Parameter(description = "受講生ID（1以上）", example = "1", required = true)
+      @PathVariable @Min(1) Integer studentId,
+      @RequestBody @Valid StudentCourse studentCourse) {
+    StudentDetail studentDetail = service.addStudentCourse(studentId, studentCourse);
+    return ResponseEntity.ok(studentDetail);
   }
 
   /**

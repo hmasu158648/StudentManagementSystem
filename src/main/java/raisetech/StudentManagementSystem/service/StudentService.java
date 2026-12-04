@@ -18,7 +18,7 @@ import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
 import raisetech.StudentManagementSystem.repository.StudentRepository;
 
 /**
- * 受講生に関する業務処理（検索・新規登録・更新・申込状況の変更・コースの削除）を担当するサービスクラスです。
+ * 受講生に関する業務処理（検索・新規登録・更新・コースの追加・申込状況の変更・コースの削除）を担当するサービスクラスです。
  * コントローラーからの依頼を受け、リポジトリ（データベース操作）を組み合わせて処理します。
  */
 @Service
@@ -86,6 +86,36 @@ public class StudentService {
 
     studentDetail.setStudentCourseStatusList(studentCourseStatusList);
     return studentDetail;
+  }
+
+  /**
+   * 登録済みの受講生に、コースを1つ追加します。申込状況は仮申込（TEMPORARY）で作ります。
+   * 受講生の新規登録と同じく、受講生ID・開始日時（現在日時）・終了日時（1年後）はServiceがセットします
+   * （リクエストで送られたコースID・受講生ID・日時は使いません）。
+   * 受講生が存在しない、または論理削除済みの場合は、何も登録しません。
+   * 処理の途中でエラーが発生した場合は、すべての登録を取り消します。
+   *
+   * @param studentId     コースを追加する受講生のID
+   * @param studentCourse 追加するコース情報（使うのはコース名だけ）
+   * @return コース追加後の受講生詳細（受講生情報、すべてのコース、すべての申込状況）
+   * @throws StudentNotFoundException 受講生が存在しない、または論理削除済みの場合
+   */
+  @Transactional
+  public StudentDetail addStudentCourse(Integer studentId, StudentCourse studentCourse) {
+    Student student = repository.searchStudent(studentId);
+    // 削除した扱いの受講生にコースを足すのは不自然なので、見つからない場合と同じ扱いにする
+    if (student == null || Boolean.TRUE.equals(student.getIsDeleted())) {
+      throw new StudentNotFoundException("受講生ID " + studentId + " の受講生は見つかりません。");
+    }
+
+    studentCourse.setId(null);
+    initStudentCourse(studentCourse, studentId);
+    repository.registerStudentCourse(studentCourse);
+    repository.registerStudentCourseStatus(createInitialStatus(studentCourse.getId()));
+
+    return new StudentDetail(student,
+        repository.searchStudentCourseList(studentId),
+        repository.searchStudentCourseStatusList(studentId));
   }
 
   /**

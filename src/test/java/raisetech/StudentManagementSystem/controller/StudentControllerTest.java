@@ -274,6 +274,66 @@ class StudentControllerTest {
   }
 
   @Test
+  void コースの追加で_200と受講生詳細が返りServiceが呼ばれること() throws Exception {
+    Student student = new Student();
+    student.setId(1);
+    StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(5);
+    studentCourse.setCourseName("AWSコース");
+    when(service.addStudentCourse(any(), any(StudentCourse.class)))
+        .thenReturn(new StudentDetail(student, List.of(studentCourse), List.of()));
+
+    mockMvc.perform(post("/students/{studentId}/courses", 1)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "courseName": "AWSコース" }
+                """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.student.id").value(1))
+        .andExpect(jsonPath("$.studentCourseList[0].courseName").value("AWSコース"));
+
+    verify(service, times(1)).addStudentCourse(any(), any(StudentCourse.class));
+  }
+
+  @Test
+  void コースの追加で受講生が見つからない場合_404とメッセージが返ること() throws Exception {
+    when(service.addStudentCourse(any(), any(StudentCourse.class)))
+        .thenThrow(new StudentNotFoundException("受講生が見つかりません。"));
+
+    mockMvc.perform(post("/students/{studentId}/courses", 999)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "courseName": "AWSコース" }
+                """))
+        .andExpect(status().isNotFound())
+        .andExpect(content().string("受講生が見つかりません。"));
+  }
+
+  @Test
+  void コースの追加でIDが0以下の場合_400が返りServiceは呼ばれないこと() throws Exception {
+    mockMvc.perform(post("/students/{studentId}/courses", 0)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "courseName": "AWSコース" }
+                """))
+        .andExpect(status().isBadRequest());
+
+    verify(service, never()).addStudentCourse(any(), any());
+  }
+
+  @Test
+  void コースの追加でコース名が空の場合_400が返りServiceは呼ばれないこと() throws Exception {
+    mockMvc.perform(post("/students/{studentId}/courses", 1)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "courseName": "" }
+                """))
+        .andExpect(status().isBadRequest());
+
+    verify(service, never()).addStudentCourse(any(), any());
+  }
+
+  @Test
   void コースの削除で_200とメッセージが返りServiceが呼ばれること() throws Exception {
     mockMvc.perform(delete("/students/{studentId}/courses/{courseId}", 1, 3))
         .andExpect(status().isOk())

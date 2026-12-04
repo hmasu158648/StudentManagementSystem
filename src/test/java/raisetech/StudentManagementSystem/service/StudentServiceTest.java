@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -276,6 +277,68 @@ class StudentServiceTest {
         () -> sut.updateStudentCourseStatus(1, 1, ApplicationStatus.CONFIRMED));
     verify(repository, never()).updateStudentCourseStatus(any());
     assertEquals(ApplicationStatus.COMPLETED, studentCourseStatus.getStatus());
+  }
+
+  @Test
+  void コースの追加_初期値をセットしてコース_申込状況の順に登録し_受講生詳細を返すこと() {
+    Student student = new Student();
+    student.setId(1);
+    student.setIsDeleted(false);
+    when(repository.searchStudent(1)).thenReturn(student);
+    // 登録時にデータベースがidを採番する動きを再現する
+    doAnswer(invocation -> {
+      StudentCourse registered = invocation.getArgument(0);
+      registered.setId(5);
+      return null;
+    }).when(repository).registerStudentCourse(any(StudentCourse.class));
+    List<StudentCourse> courseList = List.of(new StudentCourse());
+    List<StudentCourseStatus> statusList = List.of(new StudentCourseStatus());
+    when(repository.searchStudentCourseList(1)).thenReturn(courseList);
+    when(repository.searchStudentCourseStatusList(1)).thenReturn(statusList);
+
+    StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(99);
+    studentCourse.setStudentId(2);
+    studentCourse.setCourseName("AWSコース");
+
+    StudentDetail actual = sut.addStudentCourse(1, studentCourse);
+
+    InOrder inOrder = inOrder(repository);
+    inOrder.verify(repository).registerStudentCourse(studentCourse);
+    ArgumentCaptor<StudentCourseStatus> statusCaptor =
+        ArgumentCaptor.forClass(StudentCourseStatus.class);
+    inOrder.verify(repository).registerStudentCourseStatus(statusCaptor.capture());
+
+    assertEquals(1, studentCourse.getStudentId());
+    assertEquals(studentCourse.getCourseStartAt().plusYears(1), studentCourse.getCourseEndAt());
+    assertEquals(5, statusCaptor.getValue().getStudentCourseId());
+    assertEquals(ApplicationStatus.TEMPORARY, statusCaptor.getValue().getStatus());
+    assertEquals(student, actual.getStudent());
+    assertEquals(courseList, actual.getStudentCourseList());
+    assertEquals(statusList, actual.getStudentCourseStatusList());
+  }
+
+  @Test
+  void コースの追加_受講生が存在しない場合_StudentNotFoundExceptionが発生し登録は呼ばれないこと() {
+    when(repository.searchStudent(999)).thenReturn(null);
+
+    assertThrows(StudentNotFoundException.class,
+        () -> sut.addStudentCourse(999, new StudentCourse()));
+    verify(repository, never()).registerStudentCourse(any());
+    verify(repository, never()).registerStudentCourseStatus(any());
+  }
+
+  @Test
+  void コースの追加_受講生が論理削除済みの場合_StudentNotFoundExceptionが発生し登録は呼ばれないこと() {
+    Student student = new Student();
+    student.setId(1);
+    student.setIsDeleted(true);
+    when(repository.searchStudent(1)).thenReturn(student);
+
+    assertThrows(StudentNotFoundException.class,
+        () -> sut.addStudentCourse(1, new StudentCourse()));
+    verify(repository, never()).registerStudentCourse(any());
+    verify(repository, never()).registerStudentCourseStatus(any());
   }
 
   @Test

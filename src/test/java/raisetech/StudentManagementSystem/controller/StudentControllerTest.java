@@ -75,6 +75,24 @@ class StudentControllerTest {
       }
       """;
 
+  private static final String NO_COURSE_LIST_STUDENT_DETAIL_JSON = """
+      {
+        "student": {
+          "name": "山田太郎",
+          "kanaName": "ヤマダタロウ",
+          "email": "taro@example.com"
+        }
+      }
+      """;
+
+  private static final String NO_STUDENT_STUDENT_DETAIL_JSON = """
+      {
+        "studentCourseList": [
+          { "courseName": "Javaコース" }
+        ]
+      }
+      """;
+
   @Autowired
   private MockMvc mockMvc;
 
@@ -225,6 +243,50 @@ class StudentControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content(INVALID_STUDENT_DETAIL_JSON))
         .andExpect(status().isBadRequest());
+
+    verify(service, never()).updateStudent(any());
+  }
+
+  @Test
+  void 受講生詳細の登録でコース一覧がない場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(post("/registerStudent")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(NO_COURSE_LIST_STUDENT_DETAIL_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。studentCourseList：")));
+
+    verify(service, never()).registerStudent(any());
+  }
+
+  @Test
+  void 受講生詳細の更新でコース一覧がない場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(put("/updateStudent")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(NO_COURSE_LIST_STUDENT_DETAIL_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。studentCourseList：")));
+
+    verify(service, never()).updateStudent(any());
+  }
+
+  @Test
+  void 受講生詳細の登録で受講生の情報がない場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(post("/registerStudent")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(NO_STUDENT_STUDENT_DETAIL_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。student：")));
+
+    verify(service, never()).registerStudent(any());
+  }
+
+  @Test
+  void 受講生詳細の更新で受講生の情報がない場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(put("/updateStudent")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(NO_STUDENT_STUDENT_DETAIL_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。student：")));
 
     verify(service, never()).updateStudent(any());
   }

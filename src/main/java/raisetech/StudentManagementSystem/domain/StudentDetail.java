@@ -2,6 +2,7 @@ package raisetech.StudentManagementSystem.domain;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,11 +22,14 @@ import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 @AllArgsConstructor
 public class StudentDetail {
 
+  // 登録と更新ではServiceで必ず使うので、送られなかった場合は入力チェックで400にする
   @Schema(description = "受講生の基本情報")
+  @NotNull
   @Valid
   private Student student;
 
   @Schema(description = "受講生が受講するコース情報の一覧")
+  @NotNull
   @Valid
   private List<StudentCourse> studentCourseList;
 

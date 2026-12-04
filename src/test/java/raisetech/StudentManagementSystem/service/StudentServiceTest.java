@@ -28,6 +28,7 @@ import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
+import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
 import raisetech.StudentManagementSystem.repository.StudentRepository;
 
 /**
@@ -228,12 +229,17 @@ class StudentServiceTest {
   @Test
   void 受講生詳細の更新_リポジトリの処理が適切に呼び出せていること() {
     // 【事前準備】受講生1人とコース1件を持つ受講生詳細を作る
-    // ①テスト用の受講生を作る（更新する中身は、このテストでは大事ではないので空のまま）
+    // ①テスト用の受講生を作る（番号以外の中身は、このテストでは大事ではないので空のまま）
     Student student = new Student();
+    student.setId(999);
     // ②テスト用のコースを1件作る
     StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(201);
     // ③受講生とコース一覧（1件だけのリスト）を1セットにして、更新する受講生詳細にする
     StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
+    // ④受講生が存在し、コースがその受講生のものであることにする
+    when(repository.searchStudent(999)).thenReturn(student);
+    when(repository.searchStudentCourseList(999)).thenReturn(List.of(studentCourse));
 
     // 【実行】テストしたいメソッド（受講生詳細の更新）を呼ぶ
     // （Repositoryは偽物なので、本物のDBは何も変わらない）
@@ -331,14 +337,57 @@ class StudentServiceTest {
   void 受講生詳細の更新_受講生の更新で例外が発生した場合_例外が呼び出し元へ投げられコースは更新されないこと() {
     // 【事前準備】更新する受講生とコース（1件）を1セットにして用意する
     Student student = new Student();
+    student.setId(999);
     StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(201);
     StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
+    // 更新前の確認は通ることにする
+    when(repository.searchStudent(999)).thenReturn(student);
+    when(repository.searchStudentCourseList(999)).thenReturn(List.of(studentCourse));
     // 受講生の更新で、DBエラーが起きたことにする（戻り値がないので doThrow を使う）
     doThrow(new RuntimeException("DBエラー")).when(repository).updateStudent(student);
 
     // 【実行・検証】①エラーがそのまま呼び出し元に投げられること
     assertThrows(RuntimeException.class, () -> sut.updateStudent(studentDetail));
     // ②受講生の更新でエラーになって止まるので、コースの更新は呼ばれていないこと
+    verify(repository, never()).updateStudentCourse(any());
+  }
+
+  /**
+   * 【異常系】存在しない受講生を更新しようとした場合、例外になり、何も更新されないことを確認するテストです。
+   */
+  @Test
+  void 受講生詳細の更新_受講生が存在しない場合_StudentNotFoundExceptionが発生し更新は呼ばれないこと() {
+    Student student = new Student();
+    student.setId(999);
+    StudentDetail studentDetail =
+        new StudentDetail(student, List.of(new StudentCourse()), new ArrayList<>());
+    when(repository.searchStudent(999)).thenReturn(null);
+
+    assertThrows(StudentNotFoundException.class, () -> sut.updateStudent(studentDetail));
+    verify(repository, never()).updateStudent(any());
+    verify(repository, never()).updateStudentCourse(any());
+  }
+
+  /**
+   * 【異常系】別の受講生のコースが含まれる場合、例外になり、何も更新されないことを確認するテストです。
+   * 正しいコースが先に並んでいても、そのコースも更新されません。
+   */
+  @Test
+  void 受講生詳細の更新_他の受講生のコースが含まれる場合_StudentCourseNotFoundExceptionが発生し更新は呼ばれないこと() {
+    Student student = new Student();
+    student.setId(999);
+    StudentCourse ownCourse = new StudentCourse();
+    ownCourse.setId(201);
+    StudentCourse otherCourse = new StudentCourse();
+    otherCourse.setId(202);
+    StudentDetail studentDetail =
+        new StudentDetail(student, List.of(ownCourse, otherCourse), new ArrayList<>());
+    when(repository.searchStudent(999)).thenReturn(student);
+    when(repository.searchStudentCourseList(999)).thenReturn(List.of(ownCourse));
+
+    assertThrows(StudentCourseNotFoundException.class, () -> sut.updateStudent(studentDetail));
+    verify(repository, never()).updateStudent(any());
     verify(repository, never()).updateStudentCourse(any());
   }
 

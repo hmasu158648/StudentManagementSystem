@@ -1,13 +1,17 @@
 package raisetech.StudentManagementSystem.exception.handler;
 
+import jakarta.validation.ConstraintViolationException;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
-import raisetech.StudentManagementSystem.exception.TestException;
+import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
 
 /**
  * 全コントローラー共通の例外処理クラスです。
@@ -16,20 +20,22 @@ import raisetech.StudentManagementSystem.exception.TestException;
  *
  * <p>【例外が発生したときの流れ】
  * <ol>
- *   <li>コントローラーのメソッドや、そこから呼ばれたServiceで、例外が投げられる（例：GET /testException で TestException）</li>
+ *   <li>コントローラーのメソッドや、そこから呼ばれたServiceで、例外が投げられる（例：GET /student/0 で入力チェックの例外）</li>
  *   <li>Springが、この例外を受け止められるメソッド（下の handle○○Exception）を探して呼ぶ</li>
  *   <li>ログに警告（WARN）を出力し、利用者にはステータスコードとメッセージを返す</li>
  * </ol>
  *
  * <p>【受け止める例外】
  * <ul>
- *   <li>TestException … 400。ログには、メッセージに加えて発生場所（スタックトレース）も出す</li>
+ *   <li>StudentNotFoundException … 404。指定した受講生が見つからないとき</li>
  *   <li>StudentCourseNotFoundException … 404。指定したコースが、その受講生には見つからないとき</li>
  *   <li>InvalidStatusChangeException … 400。申込状況を、前の状態へ戻そうとしたとき</li>
+ *   <li>ConstraintViolationException … 400。URLのIDなどが入力チェックに違反したとき</li>
+ *   <li>MethodArgumentNotValidException … 400。リクエストボディが入力チェックに違反したとき</li>
+ *   <li>HttpMessageNotReadableException … 400。リクエストボディを読み取れないとき</li>
  * </ul>
- * どの例外も、返事の本文は文字列のメッセージ（例外のメッセージ）です。
- * StudentCourseNotFoundExceptionとInvalidStatusChangeExceptionの2つ（申込状況の変更で使う）は、利用者の操作で起こる想定内のエラーなので、
- * ログにはメッセージだけをWARNで出し、スタックトレースは出しません。
+ * どの例外も、返事の本文は文字列のメッセージです。
+ * どれも利用者の操作で起こる想定内のエラーなので、ログにはメッセージだけをWARNで出し、スタックトレースは出しません。
  */
 // @Slf4j：Lombokが、ログ出力用の log を自動で用意してくれる（log.warn(...) などが使える）
 @Slf4j
@@ -39,20 +45,73 @@ import raisetech.StudentManagementSystem.exception.TestException;
 public class GlobalExceptionHandler {
 
   /**
-   * TestExceptionを受け止め、400とメッセージを返します。
+   * StudentNotFoundException（指定した受講生が見つからない）を受け止め、404とメッセージを返します。
    *
-   * @param exception 発生したTestException
-   * @return ステータス400（Bad Request）と、例外のメッセージ
+   * @param exception 発生したStudentNotFoundException
+   * @return ステータス404（Not Found）と、例外のメッセージ
    */
-  // ① @ExceptionHandler：TestExceptionが投げられたら、このメソッドが呼ばれる
-  @ExceptionHandler(TestException.class)
-  public ResponseEntity<String> handleTestException(TestException exception) {
-    // ② サーバー側のログに、警告（WARN）として例外の内容を出力する
-    //    {} の部分に exception.getMessage() の値が入り、最後に exception を渡すと、発生場所（スタックトレース）も出力される
-    log.warn("TestExceptionが発生しました：{}", exception.getMessage(), exception);
-    // ③ 利用者側には、ステータス400（badRequest）と、例外のメッセージだけを返す
-    //    （内部の詳細はログにだけ残し、利用者には見せない）
-    return ResponseEntity.badRequest().body(exception.getMessage());
+  @ExceptionHandler(StudentNotFoundException.class)
+  public ResponseEntity<String> handleStudentNotFoundException(StudentNotFoundException exception) {
+    log.warn("StudentNotFoundExceptionが発生しました：{}", exception.getMessage());
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
+  }
+
+  /**
+   * ConstraintViolationException（URLのIDなどの入力チェック違反）を受け止め、400とメッセージを返します。
+   *
+   * @param exception 発生したConstraintViolationException
+   * @return ステータス400（Bad Request）と、違反した項目と理由
+   */
+  @ExceptionHandler(ConstraintViolationException.class)
+  public ResponseEntity<String> handleConstraintViolationException(
+      ConstraintViolationException exception) {
+    String details = exception.getConstraintViolations().stream()
+        .map(violation -> violation.getPropertyPath() + "：" + violation.getMessage())
+        .sorted()
+        .collect(Collectors.joining("、"));
+    return validationError(details);
+  }
+
+  /**
+   * MethodArgumentNotValidException（リクエストボディの入力チェック違反）を受け止め、400とメッセージを返します。
+   *
+   * @param exception 発生したMethodArgumentNotValidException
+   * @return ステータス400（Bad Request）と、違反した項目と理由
+   */
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  public ResponseEntity<String> handleMethodArgumentNotValidException(
+      MethodArgumentNotValidException exception) {
+    String details = exception.getBindingResult().getFieldErrors().stream()
+        .map(error -> error.getField() + "：" + error.getDefaultMessage())
+        .sorted()
+        .collect(Collectors.joining("、"));
+    return validationError(details);
+  }
+
+  /**
+   * HttpMessageNotReadableException（リクエストボディを読み取れない）を受け止め、400とメッセージを返します。
+   *
+   * @param exception 発生したHttpMessageNotReadableException
+   * @return ステータス400（Bad Request）と、日本語のメッセージ
+   */
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<String> handleHttpMessageNotReadableException(
+      HttpMessageNotReadableException exception) {
+    log.warn("HttpMessageNotReadableExceptionが発生しました：{}", exception.getMessage());
+    // 例外のメッセージには内部のクラス名が含まれるので、利用者には決まった文を返す
+    return ResponseEntity.badRequest().body("リクエストの内容を読み取れません。JSONの形式と値を確認してください。");
+  }
+
+  /**
+   * 入力チェック違反の返事を作ります。
+   *
+   * @param details 違反した項目と理由
+   * @return ステータス400（Bad Request）と、メッセージ
+   */
+  private ResponseEntity<String> validationError(String details) {
+    String message = "入力内容に誤りがあります。" + details;
+    log.warn("入力チェックに違反しました：{}", message);
+    return ResponseEntity.badRequest().body(message);
   }
 
   /**

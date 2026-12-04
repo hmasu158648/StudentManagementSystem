@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentCourseStatusUpdateRequest;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
-import raisetech.StudentManagementSystem.exception.TestException;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
@@ -36,7 +35,6 @@ import raisetech.StudentManagementSystem.service.StudentService;
  *   <li>GET  /student/{id}    … 指定したidの受講生詳細を取得</li>
  *   <li>POST /registerStudent … 受講生詳細を新規登録</li>
  *   <li>PUT  /updateStudent   … 受講生詳細を更新</li>
- *   <li>GET  /testException   … 例外処理の動作確認専用（常にTestExceptionを発生させる）</li>
  *   <li>PUT  /students/{studentId}/courses/{courseId}/status … 申込状況を変更</li>
  * </ul>
  * このクラスは受付と入力チェックだけを行い、実際の処理はServiceに任せます。
@@ -109,8 +107,8 @@ public class StudentController {
   //    （@PathVariable：URLの{id}の部分を、引数のidに取り出してくれる目印）
   // ※ @Min(1)：idが1以上かをチェックする（0以下ならエラーになり、このメソッドの中身は実行されない）
   //    数字以外（例：/student/abc）は、整数（Integer）に直せないので、こちらもエラーになる
-  // 【Swagger UI用の説明】ステータス400は、IDが数字以外でチェックに失敗した場合。
-  //   ステータス500は、IDが0以下の場合と、存在しないIDを指定した場合（今はこうなる。今後400・404に変える予定）
+  // 【Swagger UI用の説明】ステータス400は、IDが数字以外、または0以下の場合。
+  //   ステータス500は、存在しないIDを指定した場合（今はこうなる。今後404に変える予定）
   //   （※ステータスコード：返事の結果を表す番号。200＝成功、400＝送った内容がまちがい、500＝プログラム側のエラー）
   // （※存在しないIDのときは、Service側でエラーになる点に注意。詳しくはStudentServiceのコメント参照）
   @Operation(
@@ -120,9 +118,9 @@ public class StudentController {
           @ApiResponse(responseCode = "200", description = "取得成功",
               content = @Content(mediaType = "application/json",
                   schema = @Schema(implementation = StudentDetail.class))),
-          @ApiResponse(responseCode = "400", description = "IDが数値以外の場合",
+          @ApiResponse(responseCode = "400", description = "IDが数値以外、または0以下の場合",
               content = @Content),
-          @ApiResponse(responseCode = "500", description = "IDが0以下、または存在しないIDの場合は現状500（今後400・404に変更予定）",
+          @ApiResponse(responseCode = "500", description = "存在しないIDの場合は現状500（今後404に変更予定）",
               content = @Content)
       })
   @GetMapping("/student/{id}")
@@ -230,6 +228,9 @@ public class StudentController {
               content = @Content(mediaType = "text/plain",
                   schema = @Schema(type = "string", example = "更新処理が成功しました"))),
           @ApiResponse(responseCode = "400", description = "入力チェックに違反した場合",
+              content = @Content),
+          @ApiResponse(responseCode = "404",
+              description = "受講生が存在しない、または指定した受講生のものではないコースが含まれる場合",
               content = @Content)
       }
   )
@@ -263,7 +264,7 @@ public class StudentController {
    */
   // ① PUTリクエスト（/students/1/courses/3/status など）で呼ばれる。URLの1と3が、studentIdとcourseIdに入る
   //    受講生IDをURLに入れるのは、「そのコースが、本当にその受講生のものか」をServiceで確認するため
-  //    @Min(1)：IDが1以上かをチェックする（0以下だとこのメソッドは実行されず、今は500になる）
+  //    @Min(1)：IDが1以上かをチェックする（0以下だとこのメソッドは実行されず、400になる）
   //    @RequestBody @Valid：JSONを request に詰め、@NotNull などのルールを守っているかを確認する
   //    ルール違反や、存在しない状態名（例：ABC）のときは、Serviceを呼ばずに400を返す
   // 【Swagger UI用の説明】説明書きだけで、プログラムの動きには関係しない
@@ -284,13 +285,10 @@ public class StudentController {
               content = @Content(mediaType = "application/json",
                   schema = @Schema(implementation = StudentCourseStatus.class))),
           @ApiResponse(responseCode = "400",
-              description = "状態名が不正、状態が未指定、または前の状態へ戻そうとした場合",
+              description = "IDが0以下、状態名が不正、状態が未指定、または前の状態へ戻そうとした場合",
               content = @Content),
           @ApiResponse(responseCode = "404",
               description = "コースが存在しない、または指定した受講生のコースでない場合",
-              content = @Content),
-          @ApiResponse(responseCode = "500",
-              description = "IDが0以下の場合は現状500（今後400に変更予定）",
               content = @Content)
       })
   @PutMapping("/students/{studentId}/courses/{courseId}/status")
@@ -307,28 +305,5 @@ public class StudentController {
         service.updateStudentCourseStatus(studentId, courseId, request.getStatus());
     // ③ 変更後の申込状況を、ステータス200（成功）をつけて、返事の本文として返す
     return ResponseEntity.ok(updated);
-  }
-
-  /**
-   * 例外処理の動作確認専用のメソッドです。
-   * 他の機能には影響せず、常にTestExceptionを発生させます。
-   *
-   * @throws TestException 常に発生する（動作確認用の例外）
-   */
-  // ① http://localhost:8080/testException を開く（GETリクエスト）と呼ばれる
-  //    下の throw で、わざとエラー（例外）を出す。出たエラーは、
-  //    エラー専門の係（GlobalExceptionHandler）が受け止めて、お客さんへの返事を作る
-  //    （「エラー用の仕組みが、ちゃんと動くか」を試すためだけのメソッド）
-  // 【Swagger UI用の説明】このAPIは必ず400を返す、動作確認専用だと示す
-  @Operation(
-      summary = "例外処理の動作確認",
-      description = "例外処理の確認専用のAPIです。常に TestException を発生させ、400 を返します。",
-      responses = {
-          @ApiResponse(responseCode = "400", description = "常に返されるエラー",
-              content = @Content)
-      })
-  @GetMapping("/testException")
-  public void throwTestException() throws TestException {
-    throw new TestException("このエラーは動作確認のために意図的に発生させたものです。");
   }
 }

@@ -14,6 +14,7 @@ import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
+import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
 import raisetech.StudentManagementSystem.repository.StudentRepository;
 
 /**
@@ -154,12 +155,18 @@ public class StudentService {
    * 受講生は削除フラグ（isDeleted）も含めて更新されるので、trueにすれば、データを消さずに「削除した扱い」にできます（論理削除）。
    * コースは、コース名だけが更新されます（開始日時・終了日時は変わりません）。
    * 申込状況は、このメソッドでは更新されません（変更は updateStudentCourseStatus だけで行います）。
+   * 更新の前に、受講生が存在することと、すべてのコースがその受講生のものであることを確認します。
+   * 確認に失敗した場合は、何も更新しません。
    *
    * @param studentDetail 更新する受講生情報とコース情報
+   * @throws StudentNotFoundException       指定した受講生が存在しない場合
+   * @throws StudentCourseNotFoundException その受講生のものではないコースが含まれる場合
    */
   @Transactional // 受講生とコースの更新を1セットとして扱い、途中で失敗したら全部元に戻す
   public void updateStudent(StudentDetail studentDetail) {
-    // 【流れ】受講生情報を更新 → コース情報を1件ずつ更新（どちらかが失敗したら全部元に戻る）
+    // 【流れ】受講生とコースの確認 → 受講生情報を更新 → コース情報を1件ずつ更新
+    // ⓪更新する前に、受講生とコースの持ち主を確認する（問題があれば、ここで例外になる）
+    checkUpdateTarget(studentDetail);
     // ①studentDetailからstudentオブジェクトを取り出して受講生情報を更新する（idが一致する受講生が更新される）
     repository.updateStudent(studentDetail.getStudent());
     // ②コース情報の一覧から、拡張for文で1件ずつ取り出して処理する（studentCourseが取り出した1件）
@@ -167,6 +174,32 @@ public class StudentService {
       // ③取り出した1件ごとに repository.updateStudentCourse を呼び、データベースに反映する
       //   （コースごとのidで更新対象を特定する）
       repository.updateStudentCourse(studentCourse);
+    }
+  }
+
+  /**
+   * 更新対象の受講生が存在し、すべてのコースがその受講生のものであることを確認します。
+   *
+   * @param studentDetail 更新する受講生情報とコース情報
+   * @throws StudentNotFoundException       指定した受講生が存在しない場合
+   * @throws StudentCourseNotFoundException その受講生のものではないコースが含まれる場合
+   */
+  private void checkUpdateTarget(StudentDetail studentDetail) {
+    Integer studentId = studentDetail.getStudent().getId();
+    if (repository.searchStudent(studentId) == null) {
+      throw new StudentNotFoundException("受講生ID " + studentId + " の受講生は見つかりません。");
+    }
+
+    // その受講生が持つコースのidを集める
+    List<Integer> ownCourseIds = repository.searchStudentCourseList(studentId).stream()
+        .map(StudentCourse::getId)
+        .toList();
+    for (StudentCourse studentCourse : studentDetail.getStudentCourseList()) {
+      if (!ownCourseIds.contains(studentCourse.getId())) {
+        throw new StudentCourseNotFoundException(
+            "受講生ID " + studentId + " の受講生に、コースID " + studentCourse.getId()
+                + " のコースは見つかりません。");
+      }
     }
   }
 

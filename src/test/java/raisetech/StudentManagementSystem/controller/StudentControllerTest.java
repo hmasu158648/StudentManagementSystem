@@ -1,7 +1,9 @@
 package raisetech.StudentManagementSystem.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,6 +33,7 @@ import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
 import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
 import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
+import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
@@ -322,19 +325,46 @@ class StudentControllerTest {
   }
 
   /**
-   * 例外（エラー）の確認用URL（/testException）にアクセスしたとき、
-   * 「例外処理クラス（GlobalExceptionHandler）」が働いて、「送った内容がまちがい（400）」が返ることを確認するテストです。
-   * 【たとえ話】お店でトラブルが起きたとき、決まった係の人が、決まった言い方でお客さんに伝えているか、を調べます。
-   *
-   * @throws Exception アクセスのふりをする処理は、失敗する可能性があるため付けている
+   * Serviceが「受講生が見つからない」例外を投げたとき、404とメッセージが返ることを確認するテストです。
    */
   @Test
-  void 例外確認用のAPIを呼ぶと_例外処理クラスにより400が返ること() throws Exception {
-    // 【実行】わざと例外が起きるURLに、GETでアクセスしたふりをする
-    mockMvc.perform(get("/testException"))
-        // 【検証】例外処理クラスが受け止めて、ステータスコードが400になっていること
+  void 受講生詳細の更新で受講生が見つからない場合_404とメッセージが返ること() throws Exception {
+    doThrow(new StudentNotFoundException("受講生が見つかりません。"))
+        .when(service).updateStudent(any(StudentDetail.class));
+
+    mockMvc.perform(put("/updateStudent")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(VALID_STUDENT_DETAIL_JSON))
+        .andExpect(status().isNotFound())
+        .andExpect(content().string("受講生が見つかりません。"));
+  }
+
+  /**
+   * 受講生を探すIDに0を指定したとき、400と日本語のメッセージが返り、Serviceは呼ばれないことを確認するテストです。
+   */
+  @Test
+  void 受講生詳細の検索でIDに0を指定した場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(get("/student/{id}", 0))
         .andExpect(status().isBadRequest())
-        .andExpect(content().string("このエラーは動作確認のために意図的に発生させたものです。"));
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。")));
+
+    verify(service, never()).searchStudent(any());
+  }
+
+  /**
+   * 申込状況の変更で受講生IDに0を指定したとき、400と日本語のメッセージが返り、Serviceは呼ばれないことを確認するテストです。
+   */
+  @Test
+  void 申込状況の変更でIDに0を指定した場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 0, 3)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "status": "CONFIRMED" }
+                """))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。")));
+
+    verify(service, never()).updateStudentCourseStatus(any(), any(), any());
   }
 
   /**
@@ -394,7 +424,8 @@ class StudentControllerTest {
             .content("""
                 { "status": "ABC" }
                 """))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("リクエストの内容を読み取れません。JSONの形式と値を確認してください。"));
 
     verify(service, never()).updateStudentCourseStatus(any(), any(), any());
   }
@@ -408,7 +439,8 @@ class StudentControllerTest {
     mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 1, 3)
             .contentType(MediaType.APPLICATION_JSON)
             .content("{}"))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(startsWith("入力内容に誤りがあります。status：")));
 
     verify(service, never()).updateStudentCourseStatus(any(), any(), any());
   }

@@ -20,12 +20,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
+import raisetech.StudentManagementSystem.domain.StudentCourseStatusUpdateRequest;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
 import raisetech.StudentManagementSystem.exception.TestException;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
- * 受講生の一覧取得・新規登録・更新に関するリクエストを受け付けるRESTコントローラーです。
+ * 受講生の一覧取得・検索・新規登録・更新・申込状況の変更に関するリクエストを受け付けるRESTコントローラーです。
  * 処理結果は画面（テンプレート）ではなく、JSONなどのレスポンスボディとして返します。
  *
  * <p>【提供するAPI】
@@ -35,6 +37,7 @@ import raisetech.StudentManagementSystem.service.StudentService;
  *   <li>POST /registerStudent … 受講生詳細を新規登録</li>
  *   <li>PUT  /updateStudent   … 受講生詳細を更新</li>
  *   <li>GET  /testException   … 例外処理の動作確認専用（常にTestExceptionを発生させる）</li>
+ *   <li>PUT  /students/{studentId}/courses/{courseId}/status … 申込状況を変更</li>
  * </ul>
  * このクラスは受付と入力チェックだけを行い、実際の処理はServiceに任せます。
  * 例外が発生したときの返し方は、共通の例外処理クラス（GlobalExceptionHandler）が決めています。
@@ -62,7 +65,7 @@ public class StudentController {
 
   /**
    * 受講生一覧を取得します。
-   * 受講生とコース情報を全件取得し、受講生ごとの詳細情報にまとめて返します。
+   * 受講生とコース情報と申込状況を全件取得し、受講生ごとの詳細情報にまとめて返します。
    *
    * @return 受講生詳細の一覧
    */
@@ -97,7 +100,7 @@ public class StudentController {
 
   /**
    * 受講生を1人検索します。
-   * URLで指定されたIDの受講生情報とコース情報を、受講生詳細としてまとめて返します。
+   * URLで指定されたIDの受講生情報とコース情報と申込状況を、受講生詳細としてまとめて返します。
    *
    * @param id URLに含まれる受講生ID
    * @return 該当する受講生詳細（レスポンスボディとして返されます）
@@ -134,6 +137,7 @@ public class StudentController {
   /**
    * 入力された受講生情報を新規登録します。
    * リクエストボディ（JSON）で受け取った受講生詳細をもとに、受講生情報とコース情報を新規登録します。
+   * 申込状況は、リクエストの値にかかわらず、各コースとも仮申込（TEMPORARY）で登録されます。
    *
    * @param studentDetail リクエストボディから受け取った受講生詳細
    * @return 登録した受講生詳細（ステータス200）
@@ -198,6 +202,7 @@ public class StudentController {
    * 入力された内容で受講生情報を更新します。
    * リクエストボディ（JSON）で受け取った受講生詳細をもとに、
    * 受講生情報とコース情報を更新します。
+   * 申込状況は、ここでは更新されません。変更は専用のAPI（updateStudentCourseStatus）で行います。
    * <p>
    * 削除フラグ（isDeleted）の更新もここで行います（データを消さずに削除済みにする論理削除）。
    *
@@ -218,6 +223,7 @@ public class StudentController {
           - 受講生は、ID以外のすべての項目が更新対象です
           - 削除フラグ（isDeleted）を true にすると、データを消さずに削除済みとして扱います（論理削除）
           - コース情報は、コース名のみ更新されます（開始日時・終了日時は変更されません）
+          - 申込状況は更新されません（変更は PUT /students/{studentId}/courses/{courseId}/status を使います）
           """,
       responses = {
           @ApiResponse(responseCode = "200", description = "更新成功",
@@ -234,6 +240,73 @@ public class StudentController {
     // ③ 更新がうまくいったことを知らせるメッセージを、ステータス200（成功）で返す
     //   （ここまでエラーが起きなかったので、成功とみなしている）
     return ResponseEntity.ok("更新処理が成功しました");
+  }
+
+  /**
+   * 指定した受講生のコースの申込状況を変更します。
+   * 変更後の申込状況を、リクエストボディ（JSON）で受け取ります。
+   * 例：PUT /students/1/courses/3/status に、本文 {"status": "CONFIRMED"} を送ります。
+   * 状態名は、TEMPORARY・CONFIRMED・IN_PROGRESS・COMPLETEDのどれかです。
+   * <p>
+   * 結果のステータスコードの意味は、次のとおりです。
+   * <ul>
+   *   <li>200 … 変更できた（同じ状態への変更も、成功として200になる）</li>
+   *   <li>400 … 状態名がまちがい・状態が未指定、または前の状態へ戻そうとした（前の状態へ戻す場合は InvalidStatusChangeException）</li>
+   *   <li>404 … コースが存在しない、または指定した受講生のコースでない（StudentCourseNotFoundException）</li>
+   * </ul>
+   * 404と、前の状態へ戻す400は、Serviceが例外を投げ、GlobalExceptionHandlerが返事にします。
+   *
+   * @param studentId 受講生ID（URLに含まれる）
+   * @param courseId  コースID（URLに含まれる。受講生コース情報のid）
+   * @param request   変更後の申込状況（リクエストボディ）
+   * @return 変更後の申込状況（ステータス200）
+   */
+  // ① PUTリクエスト（/students/1/courses/3/status など）で呼ばれる。URLの1と3が、studentIdとcourseIdに入る
+  //    受講生IDをURLに入れるのは、「そのコースが、本当にその受講生のものか」をServiceで確認するため
+  //    @Min(1)：IDが1以上かをチェックする（0以下だとこのメソッドは実行されず、今は500になる）
+  //    @RequestBody @Valid：JSONを request に詰め、@NotNull などのルールを守っているかを確認する
+  //    ルール違反や、存在しない状態名（例：ABC）のときは、Serviceを呼ばずに400を返す
+  // 【Swagger UI用の説明】説明書きだけで、プログラムの動きには関係しない
+  @Operation(
+      summary = "申込状況の変更",
+      description = """
+          指定した受講生のコースの申込状況を変更します。
+          
+          - 申込状況は、仮申込（TEMPORARY）→ 本申込（CONFIRMED）→ 受講中（IN_PROGRESS）→ 受講終了（COMPLETED）の順に進みます
+          - 途中の状態を飛ばして、先へ進めることはできます（例：TEMPORARY → IN_PROGRESS）
+          - 前の状態へ戻すことはできません（400）
+          - 同じ状態への変更は成功します（状態は変わりません）
+          - コースが存在しない、または指定した受講生のコースでない場合は404です
+          - 変更後の申込状況を返します
+          """,
+      responses = {
+          @ApiResponse(responseCode = "200", description = "変更成功",
+              content = @Content(mediaType = "application/json",
+                  schema = @Schema(implementation = StudentCourseStatus.class))),
+          @ApiResponse(responseCode = "400",
+              description = "状態名が不正、状態が未指定、または前の状態へ戻そうとした場合",
+              content = @Content),
+          @ApiResponse(responseCode = "404",
+              description = "コースが存在しない、または指定した受講生のコースでない場合",
+              content = @Content),
+          @ApiResponse(responseCode = "500",
+              description = "IDが0以下の場合は現状500（今後400に変更予定）",
+              content = @Content)
+      })
+  @PutMapping("/students/{studentId}/courses/{courseId}/status")
+  public ResponseEntity<StudentCourseStatus> updateStudentCourseStatus(
+      @Parameter(description = "受講生ID（1以上）", example = "1", required = true)
+      @PathVariable @Min(1) Integer studentId,
+      @Parameter(description = "コースID（1以上。受講生コース情報のid）", example = "3", required = true)
+      @PathVariable @Min(1) Integer courseId,
+      @RequestBody @Valid StudentCourseStatusUpdateRequest request) {
+    // ② Serviceに、変更をお願いする。変更後の申込状況を受け取る
+    //    （request.getStatus()：JSONで送られてきた「新しい状態」を取り出している。
+    //    コースが見つからない・前の状態へ戻そうとした場合は、Serviceが例外を投げ、ここから先は実行されない）
+    StudentCourseStatus updated =
+        service.updateStudentCourseStatus(studentId, courseId, request.getStatus());
+    // ③ 変更後の申込状況を、ステータス200（成功）をつけて、返事の本文として返す
+    return ResponseEntity.ok(updated);
   }
 
   /**

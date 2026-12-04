@@ -1,22 +1,28 @@
 package raisetech.StudentManagementSystem.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import raisetech.StudentManagementSystem.controller.converter.StudentConverter;
+import raisetech.StudentManagementSystem.data.ApplicationStatus;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
+import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
 import raisetech.StudentManagementSystem.repository.StudentRepository;
 
 /**
- * 受講生に関する業務処理（検索・新規登録・更新）を担当するサービスクラスです。
+ * 受講生に関する業務処理（検索・新規登録・更新・申込状況の変更）を担当するサービスクラスです。
  * コントローラーからの依頼を受け、リポジトリ（データベース操作）を組み合わせて処理します。
  * コントローラー＝受付係、サービス＝実際の作業をする担当者、リポジトリ＝データベースとやり取りする係、というイメージです。
  */
 @Service // Springが管理するサービスとして登録する（コントローラーから自動で使えるようになる）
+@RequiredArgsConstructor
 public class StudentService {
 
   // データベースを操作するリポジトリ。一度セットしたら変更しないのでfinalにしている
@@ -25,62 +31,53 @@ public class StudentService {
   private final StudentConverter converter;
 
   /**
-   * コンストラクターです。Springが、使うリポジトリとConverterを自動で渡してくれます（コンストラクターインジェクション）。
-   *
-   * @param repository       受講生情報を扱うリポジトリ
-   * @param studentConverter 受講生詳細への変換を行うConverter
-   */
-  @Autowired // 「必要な部品（リポジトリとConverter）をSpringが探して渡してね」という目印
-  public StudentService(StudentRepository repository, StudentConverter studentConverter) {
-    // ①受け取ったリポジトリを、このクラスのフィールドに保存して、以降のメソッドで使えるようにする
-    this.repository = repository;
-    // ②受け取ったConverterも同じようにフィールドに保存する
-    this.converter = studentConverter;
-  }
-
-  /**
-   * 受講生の一覧を全件取得し、受講生ごとのコース情報をまとめた受講生詳細の一覧として返します。
+   * 受講生の一覧を全件取得し、受講生ごとのコース情報と申込状況をまとめた受講生詳細の一覧として返します。
    *
    * @return 受講生詳細の一覧（全件）
    */
   public List<StudentDetail> searchStudentList() {
-    // ①リポジトリに依頼して、データベースから受講生を全件取得する
+    // 【流れ】受講生の全員分 → コースの全員分 → 申込状況の全員分 を取ってきて、converterで受講生ごとにまとめる
+    // 全員分の受講生を全件取得する
     List<Student> studentList = repository.search();
-    // ②リポジトリに依頼して、データベースから全受講生分のコース情報を全件取得する
+    // 全員分のコースを全件取得する（この時点では、いろいろな人のコースが混ざっている）
     List<StudentCourse> studentsCourseList = repository.searchAllStudentCoursesList();
-    // ③converterで、受講生ごとにコース情報を紐づけてList<StudentDetail>の形に整える
-    // ④整えた一覧をそのまま呼び出し元（コントローラー）へ返す
-    return converter.convertStudentDetails(studentList, studentsCourseList);
+    // 全員分の申込状況を全件取得する
+    List<StudentCourseStatus> studentCourseStatusList = repository.searchAllStudentCourseStatusList();
+    // converterで、受講生ごとにコース情報と申込状況を紐づけてList<StudentDetail>の形に整える
+    return converter.convertStudentDetails(studentList, studentsCourseList, studentCourseStatusList);
   }
 
   /**
-   * 受講生IDをもとに、受講生情報とその受講生に紐づくコース情報を検索し、
+   * 受講生IDをもとに、受講生情報とその受講生に紐づくコース情報と申込状況を検索し、
    * 受講生詳細（StudentDetail）としてまとめて返します。
+   * 該当する受講生がいない場合は、NullPointerExceptionになります（今後、404・400に変更する予定）。
    *
    * @param id 検索対象の受講生ID
-   * @return 受講生情報とコース情報をまとめた受講生詳細
+   * @return 受講生情報とコース情報と申込状況をまとめた受講生詳細
    */
   public StudentDetail searchStudent(Integer id) {
-    // ①引数のIDに一致する受講生情報をデータベースから取得し、studentに格納する
+    // 【流れ】受講生を1人探す → その人のコースを探す → その人の申込状況を探す → 1つにまとめて返す
+    // ①idに合う受講生を1人探す（いない場合はnullになる）
     Student student = repository.searchStudent(id);
-    // ②受講生のIDを使って、その受講生のコース情報一覧を取得する
-    // （※該当する受講生がいないと student は null になり、次の student.getId() でエラーになる）
+    // ②その受講生のコースだけを探す
+    //   ※ student がnullのとき、ここで student.getId() を呼ぶとNullPointerExceptionになる（冒頭の説明のとおり）
     List<StudentCourse> studentsCourseList = repository.searchStudentCourseList(student.getId());
-    // ③取得した受講生情報(student)とコース情報一覧(studentsCourseList)を、コンストラクターに渡して
-    //   StudentDetailのインスタンスを作成する（以前のようにsetterで1つずつセットする必要がない）
-    // ④作成したStudentDetail（受講生＋その人のコース）を呼び出し元（コントローラー）へ返す
-    return new StudentDetail(student, studentsCourseList);
+    // ③その受講生が持つコースの申込状況を取得する
+    List<StudentCourseStatus> studentCourseStatusList = repository.searchStudentCourseStatusList(student.getId());
+    // ④受講生・コース・申込状況を、受講生詳細という1つの入れ物にまとめて返す
+    return new StudentDetail(student, studentsCourseList, studentCourseStatusList);
   }
 
   /**
-   * 受講生とコース情報を新規登録します。
+   * 受講生とコース情報を新規登録し、各コースの申込状況も登録します。
+   * 申込状況は、リクエストで送られた値（status）を使わず、必ず仮申込（TEMPORARY）で作ります。
    * 受講生を登録したあと、採番された受講生ID・開始日時（現在日時）・終了日時（1年後）を各コースにセットして登録します。
    * （リクエストで送られた開始日時・終了日時は使わず、Serviceがセットした値で上書きされます）
    * 削除フラグは、リクエストの値にかかわらず未削除（false）で登録されます。
    * 処理の途中でエラーが発生した場合は、すべての登録を取り消します。
    *
-   * @param studentDetail 登録する受講生情報とコース情報
-   * @return 登録後の受講生詳細（採番された受講生idや開始日時がセットされている）
+   * @param studentDetail 登録する受講生情報とコース情報（申込状況が入っていても無視される）
+   * @return 登録後の受講生詳細（採番された受講生idや開始日時、仮申込の申込状況がセットされている）
    */
   @Transactional
   // 全部成功したら確定、途中で失敗したら最初の状態に戻す
@@ -97,16 +94,25 @@ public class StudentService {
 
     // 1-3. 受講生を登録する。登録すると、データベースが決めたid（自動採番）がstudentにセットされる
     repository.registerStudent(student);
-    // 2. コース情報を1件ずつ取り出して、forEach（ラムダ式）で同じ処理を繰り返す
-    //    （studentCourseが、取り出した1件のコース。コースの数だけ2-1・2-2が実行される）
+
+    // 2. 申込状況を入れておくための、空のリストを用意する（返す受講生詳細にも入れるため）
+    List<StudentCourseStatus> studentCourseStatusList = new ArrayList<>();
+    // コース情報を1件ずつ取り出して、同じ処理を繰り返す
     studentDetail.getStudentCourseList().forEach(studentCourse -> {
-      // 2-1. コースに、受講生id・開始日時・終了日時をセットする（詳細は下のinitStudentCourseメソッド）
+      // 2-1. コースに、受講生id・開始日時・終了日時をセットする
       initStudentCourse(studentCourse, student.getId());
-      // 2-2. 必要な値がそろったコースを、リポジトリを通してデータベースに登録する
+      // 2-2. 必要な値がそろったコースを、データベースに登録する（登録すると、コースのidが採番される）
       repository.registerStudentCourse(studentCourse);
+      // 2-3. 採番されたコースidを使って、仮申込（TEMPORARY）の申込状況を作り、データベースに登録する
+      StudentCourseStatus studentCourseStatus = createInitialStatus(studentCourse.getId());
+      repository.registerStudentCourseStatus(studentCourseStatus);
+      // 2-4. 登録した申込状況を、返す用のリストにためておく
+      studentCourseStatusList.add(studentCourseStatus);
     });
 
-    // 3. id・開始日時・終了日時がセットされた登録後の受講生詳細を、呼び出し元（コントローラー）へ返す
+    // 3. 登録した申込状況で、受講生詳細の申込状況を置き換えて返す
+    //    （リクエストで送られてきた値は、ここで捨てられる）
+    studentDetail.setStudentCourseStatusList(studentCourseStatusList);
     return studentDetail;
   }
 
@@ -129,8 +135,25 @@ public class StudentService {
   }
 
   /**
+   * 新規登録するコースの、最初の申込状況（仮申込）を作ります。
+   *
+   * @param studentCourseId 申込状況が紐づくコースのid（登録済みで、idが採番されている）
+   * @return 仮申込（TEMPORARY）の申込状況
+   */
+  private StudentCourseStatus createInitialStatus(Integer studentCourseId) {
+    StudentCourseStatus studentCourseStatus = new StudentCourseStatus();
+    studentCourseStatus.setStudentCourseId(studentCourseId);
+    // 新規登録のときは、必ず仮申込から始める（リクエストの値は使わない）
+    studentCourseStatus.setStatus(ApplicationStatus.TEMPORARY);
+    return studentCourseStatus;
+  }
+
+  /**
    * １人の受講生情報と、その受講生に紐づくコース情報を更新します。
    * 処理の途中でエラーが発生した場合は、すべての更新を取り消します。
+   * 受講生は削除フラグ（isDeleted）も含めて更新されるので、trueにすれば、データを消さずに「削除した扱い」にできます（論理削除）。
+   * コースは、コース名だけが更新されます（開始日時・終了日時は変わりません）。
+   * 申込状況は、このメソッドでは更新されません（変更は updateStudentCourseStatus だけで行います）。
    *
    * @param studentDetail 更新する受講生情報とコース情報
    */
@@ -145,5 +168,46 @@ public class StudentService {
       //   （コースごとのidで更新対象を特定する）
       repository.updateStudentCourse(studentCourse);
     }
+  }
+
+  /**
+   * 指定した受講生のコースの申込状況を、指定した状態に変更します。
+   * 変更できるのは、同じ状態、または先の状態だけです（途中を飛ばしてもよい）。前の状態へは戻せません。
+   * 流れは、①受講生IDとコースIDの両方で検索して、そのコースが本当にその受講生のものかを確認する（なければ404）
+   * → ②今の状態から変更してよいかを確認する（前に戻すなら400）→ ③状態を更新する、の順です。
+   * 検索と更新を1セットとして扱うため@Transactionalを付けています。
+   * 処理の途中でエラーが発生した場合は、変更を取り消します。
+   *
+   * @param studentId  受講生ID
+   * @param courseId   コースID（受講生コース情報のid）
+   * @param nextStatus 変更後の申込状況
+   * @return 変更後の申込状況
+   * @throws StudentCourseNotFoundException そのコースが、指定した受講生のものとして見つからない場合
+   * @throws InvalidStatusChangeException   前の状態へ戻そうとした場合
+   */
+  @Transactional
+  public StudentCourseStatus updateStudentCourseStatus(Integer studentId, Integer courseId,
+      ApplicationStatus nextStatus) {
+    // ①受講生IDとコースIDの両方で検索する。別の受講生のコース・存在しないコースは、nullになる
+    StudentCourseStatus studentCourseStatus =
+        repository.searchStudentCourseStatus(studentId, courseId);
+    if (studentCourseStatus == null) {
+      throw new StudentCourseNotFoundException(
+          "受講生ID " + studentId + " の受講生に、コースID " + courseId + " のコースは見つかりません。");
+    }
+
+    // ②今の状態から、指定された状態へ変更してよいかを確認する（ルールはApplicationStatusが持っている）
+    ApplicationStatus currentStatus = studentCourseStatus.getStatus();
+    if (!currentStatus.canChangeTo(nextStatus)) {
+      throw new InvalidStatusChangeException(
+          currentStatus.getLabel() + "から" + nextStatus.getLabel() + "へは変更できません。"
+              + "申込状況は前の状態へ戻せません。");
+    }
+
+    // ③状態を変えて、データベースに反映する
+    studentCourseStatus.setStatus(nextStatus);
+    repository.updateStudentCourseStatus(studentCourseStatus);
+    // ④変更後の申込状況を返す
+    return studentCourseStatus;
   }
 }

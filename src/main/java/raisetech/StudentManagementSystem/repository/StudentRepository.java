@@ -2,13 +2,14 @@ package raisetech.StudentManagementSystem.repository;
 
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
 import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 
 /**
  * 受講生情報および受講生コース情報を扱うリポジトリです。
- * MyBatisのマッパーとして、studentsテーブルとstudents_coursesテーブルへのSQLを実行します。
+ * MyBatisのマッパーとして、studentsテーブル、students_coursesテーブル、students_courses_statusテーブルへのSQLを実行します。
  * SQLはXMLファイル(resources/mapper/studentRepository.xml)に書かれており、
  * XMLの各SQLのid・#{...}の名前は、このインターフェースのメソッド名・引数（のフィールド）名と一致させる必要があります。
  *
@@ -44,8 +45,9 @@ public interface StudentRepository {
 
   /**
    * 受講生コース情報の全件検索を行います。
+   * 結果は、コースID（id）の小さい順に並びます。
    *
-   * @return 受講生コース情報一覧（全件）
+   * @return 受講生コース情報一覧（全件。コースID順）
    */
   // ① このメソッドにもSQLを書いていない。同じ名前(searchAllStudentCoursesList)のSQLがXMLファイルに書かれている
   // ② XML側で students_coursesテーブルの全行・全列を取得し、各行をStudentCourseに詰めてListにまとめて返す
@@ -53,9 +55,10 @@ public interface StudentRepository {
 
   /**
    * 受講生IDに紐づく受講生コース情報を検索します。
+   * 結果は、コースID（id）の小さい順に並びます。
    *
    * @param studentId 受講生ID
-   * @return 該当する受講生コース情報一覧
+   * @return 該当する受講生コース情報一覧（コースID順）
    */
   // ① このメソッドにもSQLを書いていない。同じ名前(searchStudentCourseList)のSQLがXMLファイルに書かれている
   // ② XML側で、引数のstudentId が #{studentId} の部分に入り、student_idが一致するコース情報だけを取得してListにまとめて返す
@@ -109,20 +112,26 @@ public interface StudentRepository {
 
   /**
    * 申込状況を全件検索します。
+   * 結果は、コースID（student_course_id）の小さい順に並び、コース一覧と同じ順になります。
    *
-   * @return 申込状況一覧（全件）
+   * @return 申込状況一覧（全件。コースID順）
    */
-  // XMLの同じ名前(searchAllStudentCourseStatusList)のSQLが実行される
-  // students_courses_statusテーブルの全行を取得し、各行をStudentCourseStatusに詰めてListで返す
+  // ① このメソッドにもSQLを書いていない。同じ名前(searchAllStudentCourseStatusList)のSQLがXMLファイルに書かれている
+  // ② XML側で students_courses_statusテーブルの全行を取得し、各行をStudentCourseStatusに詰めてListにして返す
+  //    （コースID順に並べるのは、コース一覧と並びをそろえて、あとで受講生ごとに分けやすくするため）
   List<StudentCourseStatus> searchAllStudentCourseStatusList();
 
   /**
    * 受講生IDに紐づく申込状況を検索します。
+   * 結果は、コースID（student_course_id）の小さい順に並び、コース一覧と同じ順になります。
    *
    * @param studentId 受講生ID
-   * @return その受講生が持つコースの申込状況一覧
+   * @return その受講生が持つコースの申込状況一覧（コースID順）
    */
-  // 申込状況テーブルには受講生IDの列がないため、XML側でstudents_coursesテーブルとつなぎ合わせて(JOIN)絞り込む
+  // ① 同じ名前(searchStudentCourseStatusList)のSQLがXMLファイルに書かれている
+  // ② 申込状況テーブルには「だれの申込状況か」を示す受講生IDの列がなく、コースIDだけがある
+  // ③ そこでXML側で、students_coursesテーブル（コースの表）とつなぎ合わせて(JOIN)、
+  //    「このコースの持ち主は、引数のstudentIdの受講生か」を調べ、その人の申込状況だけを取り出す
   List<StudentCourseStatus> searchStudentCourseStatusList(Integer studentId);
 
   /**
@@ -131,7 +140,36 @@ public interface StudentRepository {
    *
    * @param studentCourseStatus 登録する申込状況
    */
-  // XMLの同じ名前(registerStudentCourseStatus)の<insert>が実行される
-  // 追加後、自動採番されたidがstudentCourseStatusのidフィールドに反映される（useGeneratedKeys / keyProperty）
+  // ① 同じ名前(registerStudentCourseStatus)の<insert>がXMLファイルに書かれている
+  // ② XML側で、引数のstudentCourseStatusの値（コースIDと状態）を、VALUESの対応する位置に入れて1行追加する
+  // ③ 追加後、自動採番されたidがstudentCourseStatusのidフィールドに反映される（useGeneratedKeys / keyProperty）
   void registerStudentCourseStatus(StudentCourseStatus studentCourseStatus);
+
+  /**
+   * 受講生IDとコースIDを指定して、申込状況を1件検索します。
+   * 持ち主の確認は、XML側でstudents_coursesテーブルとJOINして、コースの受講生IDを調べることで行います。
+   * そのコースが指定した受講生のものでない場合や、存在しない場合は、nullを返します（例外は投げません）。
+   *
+   * @param studentId       受講生ID
+   * @param studentCourseId コースID（students_coursesテーブルのid）
+   * @return 該当する申込状況（見つからない場合はnull）
+   */
+  // ① 同じ名前(searchStudentCourseStatus)のSQLがXMLファイルに書かれている
+  // ② 引数が2つあるので、XMLの #{...} で使う名前を @Param で教えている
+  //    （1つだけなら名前は自動で分かるが、2つあると「どっちがどれ？」が分からなくなるため）
+  // ③ XML側で、コースIDが一致し、かつそのコースの持ち主がstudentIdの受講生である申込状況だけを探す
+  //    （他の人のコースや、存在しないコースだと1件も見つからず、nullが返る）
+  StudentCourseStatus searchStudentCourseStatus(@Param("studentId") Integer studentId,
+      @Param("studentCourseId") Integer studentCourseId);
+
+  /**
+   * 申込状況を更新します。更新するのは状態（status）だけです。
+   * 前の状態へ戻してよいかの確認はしません（その確認はServiceで行います）。
+   *
+   * @param studentCourseStatus 更新する申込状況（idで更新対象を特定）
+   */
+  // ① 同じ名前(updateStudentCourseStatus)の<update>がXMLファイルに書かれている
+  // ② XML側で、引数のstudentCourseStatusのstatusを、SETのstatus列に入れる
+  // ③ WHEREのidが一致する申込状況1行だけを更新する（状態以外の列は変わらない）
+  void updateStudentCourseStatus(StudentCourseStatus studentCourseStatus);
 }

@@ -17,19 +17,24 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import raisetech.StudentManagementSystem.controller.converter.StudentConverter;
+import raisetech.StudentManagementSystem.data.ApplicationStatus;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
+import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
 import raisetech.StudentManagementSystem.repository.StudentRepository;
 
 /**
  * StudentService（業務処理）の単体テストです。
  * 本物のDBは使わず、Mockito（モック＝偽物の部品）でRepositoryとConverterを置き換えて、
  * 「Serviceが必要な部品を正しく呼び出しているか」を確認します。
- *
+ * <p>
  * 【たとえ話】Serviceは「作業をする人」、Repositoryは「倉庫（DB）の係」、Converterは「情報を整理する係」です。
  * 作業をする人が、必要な係に正しくお願いできているかを調べます。
  * 本物の倉庫は使わず、ものまね役（偽物）の係にお願いするので、DBがなくてもテストできます。
@@ -105,10 +110,12 @@ class StudentServiceTest {
     // 【事前準備】偽物のRepositoryが「返事」として返すリスト（今回は空っぽ）を用意する
     List<Student> studentList = new ArrayList<>();
     List<StudentCourse> studentCourseList = new ArrayList<>();
+    List<StudentCourseStatus> studentCourseStatusList = new ArrayList<>();
     // when(...).thenReturn(...)：「このメソッドが呼ばれたら、このリストを返してね」という約束。
     // 偽物は約束した返事しかできないので、先に決めておく
     when(repository.search()).thenReturn(studentList);
     when(repository.searchAllStudentCoursesList()).thenReturn(studentCourseList);
+    when(repository.searchAllStudentCourseStatusList()).thenReturn(studentCourseStatusList);
 
     // 【実行】テストしたいメソッドを呼ぶ（戻り値の中身は、このテストでは調べない）
     // 下の1行は、戻り値を受け取る場合の書き方の例（今は使わないのでコメントにしてある）
@@ -123,10 +130,11 @@ class StudentServiceTest {
     verify(repository, times(1)).search();
     // ②Repositoryへの「コースを全件ください」が、ちょうど1回呼ばれたこと
     verify(repository, times(1)).searchAllStudentCoursesList();
-    // ③Converterが、①②でもらったリストを受け取って、ちょうど1回呼ばれたこと
-    verify(converter, times(1)).convertStudentDetails(studentList, studentCourseList);
-
-    // 【後処理】本物のDBは使っていないので、あと片付け（元に戻す作業）は必要ない
+    // ③Repositoryへの「申込状況を全件ください」が、ちょうど1回呼ばれたこと
+    verify(repository, times(1)).searchAllStudentCourseStatusList();
+    // ④Converterが、①〜③でもらった3つのリストを受け取って、ちょうど1回呼ばれたこと
+    verify(converter, times(1))
+        .convertStudentDetails(studentList, studentCourseList, studentCourseStatusList);
   }
 
   /**
@@ -145,6 +153,8 @@ class StudentServiceTest {
     student.setId(id);
     // ②コース一覧は空っぽのリストにしておく（このテストでは中身は大事ではない）
     List<StudentCourse> studentCourseList = new ArrayList<>();
+    List<StudentCourseStatus> studentCourseStatusList = new ArrayList<>();
+    when(repository.searchStudentCourseStatusList(id)).thenReturn(studentCourseStatusList);
     // ③偽物のRepositoryに「999番の受講生を探されたら、①の受講生を返してね」と約束させる
     when(repository.searchStudent(id)).thenReturn(student);
     // ④同じく「999番のコースを探されたら、②のコース一覧を返してね」と約束させる
@@ -158,10 +168,12 @@ class StudentServiceTest {
     verify(repository, times(1)).searchStudent(id);
     // ②コースの検索が、受講生の番号999で1回呼ばれたこと
     verify(repository, times(1)).searchStudentCourseList(id);
+    verify(repository, times(1)).searchStudentCourseStatusList(id);
     // ③戻り値に、Repositoryからもらった受講生とコース一覧が入っていること
     //   （assertEquals(期待する値, 実際の値)：同じなら合格、ちがえば失敗）
     assertEquals(student, actual.getStudent());
     assertEquals(studentCourseList, actual.getStudentCourseList());
+    assertEquals(studentCourseStatusList, actual.getStudentCourseStatusList());
   }
 
   /**
@@ -182,8 +194,9 @@ class StudentServiceTest {
     // 登録のあとに false（未削除）へ書きかわるかを確かめるため
     student.setIsDeleted(true);
     StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(201);
     // 受講生とコース（1件）を1セットにして、登録する受講生詳細にする
-    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse));
+    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
 
     // 【実行】登録の直前と直後の時刻をメモしておく（開始日時が「登録した時刻」かを、あとで調べるため）
     LocalDateTime before = LocalDateTime.now();
@@ -193,6 +206,7 @@ class StudentServiceTest {
     // 【検証】①受講生とコースの登録が、それぞれ1回ずつ呼ばれたこと
     verify(repository, times(1)).registerStudent(student);
     verify(repository, times(1)).registerStudentCourse(studentCourse);
+    verify(repository, times(1)).registerStudentCourseStatus(any(StudentCourseStatus.class));
     // ②削除フラグが false（未削除）に書きかわっていること
     // （assertFalse：「中身が false なら合格」／ assertTrue：「中身が true なら合格」）
     assertFalse(student.getIsDeleted());
@@ -219,7 +233,7 @@ class StudentServiceTest {
     // ②テスト用のコースを1件作る
     StudentCourse studentCourse = new StudentCourse();
     // ③受講生とコース一覧（1件だけのリスト）を1セットにして、更新する受講生詳細にする
-    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse));
+    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
 
     // 【実行】テストしたいメソッド（受講生詳細の更新）を呼ぶ
     // （Repositoryは偽物なので、本物のDBは何も変わらない）
@@ -230,6 +244,7 @@ class StudentServiceTest {
     verify(repository, times(1)).updateStudent(student);
     // ②コースの更新が、このコースで1回呼ばれたこと（コースは1件なので1回だけ）
     verify(repository, times(1)).updateStudentCourse(studentCourse);
+    verify(repository, never()).updateStudentCourseStatus(any());
   }
 
   // ==================== 【異常系】うまくいかない場合のテスト ====================
@@ -254,7 +269,8 @@ class StudentServiceTest {
     // ②途中で止まるため、コース取得とConverterは呼ばれていないこと
     // （never()：1回も呼ばれていない。any()：どんな引数でもOK、という意味）
     verify(repository, never()).searchAllStudentCoursesList();
-    verify(converter, never()).convertStudentDetails(any(), any());
+    verify(repository, never()).searchAllStudentCourseStatusList();
+    verify(converter, never()).convertStudentDetails(any(), any(), any());
   }
 
   /**
@@ -276,6 +292,7 @@ class StudentServiceTest {
     assertThrows(NullPointerException.class, () -> sut.searchStudent(id));
     // ②エラーで止まるので、コースの検索は呼ばれていないこと
     verify(repository, never()).searchStudentCourseList(any());
+    verify(repository, never()).searchStudentCourseStatusList(any());
   }
 
   /**
@@ -292,7 +309,7 @@ class StudentServiceTest {
     // 【事前準備】登録する受講生とコース（1件）を1セットにして用意する
     Student student = new Student();
     StudentCourse studentCourse = new StudentCourse();
-    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse));
+    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
     // 受講生の登録で、DBエラーが起きたことにする
     // （戻り値のないメソッドに「エラーを出してね」と約束するときは、thenThrowではなく doThrow を使う）
     doThrow(new RuntimeException("DBエラー")).when(repository).registerStudent(student);
@@ -315,7 +332,7 @@ class StudentServiceTest {
     // 【事前準備】更新する受講生とコース（1件）を1セットにして用意する
     Student student = new Student();
     StudentCourse studentCourse = new StudentCourse();
-    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse));
+    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
     // 受講生の更新で、DBエラーが起きたことにする（戻り値がないので doThrow を使う）
     doThrow(new RuntimeException("DBエラー")).when(repository).updateStudent(student);
 
@@ -323,5 +340,107 @@ class StudentServiceTest {
     assertThrows(RuntimeException.class, () -> sut.updateStudent(studentDetail));
     // ②受講生の更新でエラーになって止まるので、コースの更新は呼ばれていないこと
     verify(repository, never()).updateStudentCourse(any());
+  }
+
+  /**
+   * 【正常系】新規登録のとき、各コースに仮申込の申込状況が登録されることのテストです。
+   * リクエストに別の状態（受講終了）が入っていても、使われずに仮申込で登録されることも確かめます。
+   */
+  @Test
+  void 受講生詳細の登録_各コースに仮申込の申込状況が登録され_リクエストの申込状況は使われないこと() {
+    // 【事前準備】
+    Student student = new Student();
+    student.setId(999);
+    StudentCourse studentCourse = new StudentCourse();
+    // 本物ならDBが採番するコースidを、先にセットしておく
+    studentCourse.setId(201);
+    // リクエストに、わざと「受講終了」の申込状況を入れておく
+    StudentCourseStatus requestStatus = new StudentCourseStatus();
+    requestStatus.setStudentCourseId(201);
+    requestStatus.setStatus(ApplicationStatus.COMPLETED);
+    StudentDetail studentDetail =
+        new StudentDetail(student, List.of(studentCourse), List.of(requestStatus));
+
+    // 【実行】
+    StudentDetail actual = sut.registerStudent(studentDetail);
+
+    // 【検証】登録された申込状況を、ArgumentCaptorで受け取って中身を調べる
+    ArgumentCaptor<StudentCourseStatus> captor = ArgumentCaptor.forClass(StudentCourseStatus.class);
+    verify(repository, times(1)).registerStudentCourseStatus(captor.capture());
+    StudentCourseStatus registered = captor.getValue();
+    // ①コースのidに紐づいていること
+    assertEquals(201, registered.getStudentCourseId());
+    // ②リクエストの「受講終了」ではなく、仮申込であること
+    assertEquals(ApplicationStatus.TEMPORARY, registered.getStatus());
+    // ③返す受講生詳細にも、登録した申込状況だけが入っていること
+    assertEquals(List.of(registered), actual.getStudentCourseStatusList());
+  }
+
+  /**
+   * 【異常系】コースの登録に失敗した場合、申込状況は登録されないことのテストです。
+   */
+  @Test
+  void 受講生詳細の登録_コースの登録で例外が発生した場合_例外が投げられ申込状況は登録されないこと() {
+    Student student = new Student();
+    StudentCourse studentCourse = new StudentCourse();
+    StudentDetail studentDetail = new StudentDetail(student, List.of(studentCourse), new ArrayList<>());
+    doThrow(new RuntimeException("DBエラー")).when(repository).registerStudentCourse(studentCourse);
+
+    assertThrows(RuntimeException.class, () -> sut.registerStudent(studentDetail));
+    verify(repository, never()).registerStudentCourseStatus(any());
+  }
+
+  /**
+   * 【正常系】申込状況を、先の状態へ変更できることのテストです。
+   */
+  @Test
+  void 申込状況の変更_先の状態へ変更でき_更新が1回呼ばれること() {
+    // 【事前準備】受講生1のコース3は「本申込」
+    StudentCourseStatus studentCourseStatus = new StudentCourseStatus();
+    studentCourseStatus.setStudentCourseId(3);
+    studentCourseStatus.setStatus(ApplicationStatus.CONFIRMED);
+    when(repository.searchStudentCourseStatus(1, 3)).thenReturn(studentCourseStatus);
+
+    // 【実行】「受講中」へ変更する
+    StudentCourseStatus actual = sut.updateStudentCourseStatus(1, 3, ApplicationStatus.IN_PROGRESS);
+
+    // 【検証】
+    // ①返ってきた申込状況が「受講中」になっていること
+    assertEquals(ApplicationStatus.IN_PROGRESS, actual.getStatus());
+    // ②更新が、変更後の申込状況で、1回呼ばれたこと
+    verify(repository, times(1)).updateStudentCourseStatus(studentCourseStatus);
+  }
+
+  /**
+   * 【異常系】コースが見つからない（存在しない、または別の受講生のもの）場合のテストです。
+   */
+  @Test
+  void 申込状況の変更_コースが見つからない場合_StudentCourseNotFoundExceptionが発生し更新は呼ばれないこと() {
+    // 【事前準備】検索しても見つからない（null）ことにする
+    when(repository.searchStudentCourseStatus(1, 999)).thenReturn(null);
+
+    // 【実行・検証】
+    assertThrows(StudentCourseNotFoundException.class,
+        () -> sut.updateStudentCourseStatus(1, 999, ApplicationStatus.CONFIRMED));
+    verify(repository, never()).updateStudentCourseStatus(any());
+  }
+
+  /**
+   * 【異常系】前の状態へ戻そうとした場合のテストです。
+   */
+  @Test
+  void 申込状況の変更_前の状態へ戻そうとした場合_InvalidStatusChangeExceptionが発生し更新は呼ばれないこと() {
+    // 【事前準備】受講生1のコース1は「受講終了」
+    StudentCourseStatus studentCourseStatus = new StudentCourseStatus();
+    studentCourseStatus.setStudentCourseId(1);
+    studentCourseStatus.setStatus(ApplicationStatus.COMPLETED);
+    when(repository.searchStudentCourseStatus(1, 1)).thenReturn(studentCourseStatus);
+
+    // 【実行・検証】「本申込」へ戻そうとすると、例外になる
+    assertThrows(InvalidStatusChangeException.class,
+        () -> sut.updateStudentCourseStatus(1, 1, ApplicationStatus.CONFIRMED));
+    // 更新は呼ばれず、状態も「受講終了」のままであること
+    verify(repository, never()).updateStudentCourseStatus(any());
+    assertEquals(ApplicationStatus.COMPLETED, studentCourseStatus.getStatus());
   }
 }

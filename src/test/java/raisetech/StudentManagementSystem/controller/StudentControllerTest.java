@@ -24,9 +24,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import raisetech.StudentManagementSystem.data.ApplicationStatus;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
+import raisetech.StudentManagementSystem.exception.InvalidStatusChangeException;
+import raisetech.StudentManagementSystem.exception.StudentCourseNotFoundException;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
@@ -196,7 +200,7 @@ class StudentControllerTest {
     Student student = createValidStudent();
     Integer id = 1;
     student.setId(id);
-    StudentDetail studentDetail = new StudentDetail(student, List.of());
+    StudentDetail studentDetail = new StudentDetail(student, List.of(), List.of());
     // 偽物のServiceに「番号1で探しに来られたら、この受講生詳細を渡してね」と約束させる
     // （when(...).thenReturn(...)＝「もし～されたら、～を返す」という約束）
     when(service.searchStudent(1)).thenReturn(studentDetail);
@@ -351,8 +355,101 @@ class StudentControllerTest {
     return student;
   }
 
-  // ==================== 【正常系】validator：ルールを守っているデータのテスト ====================
+  // ==================== 【申込状況の変更】MockMvc：正常系と異常系（400・404）のテスト ====================
 
+  /**
+   * 申込状況の変更URLにPUTしたとき、結果が200で、変更後の申込状況がJSONで返り、
+   * Serviceに受講生ID・コースID・変更後の状態を渡して、ちょうど1回頼んだことを確認するテストです。
+   */
+  @Test
+  void 申込状況の変更が実行できて_サービスの変更処理がIDと状態を渡して1回呼ばれること() throws Exception {
+    // 【事前準備】偽物のServiceが返す、変更後の申込状況を用意する
+    StudentCourseStatus updated = new StudentCourseStatus();
+    updated.setId(103);
+    updated.setStudentCourseId(3);
+    updated.setStatus(ApplicationStatus.IN_PROGRESS);
+    when(service.updateStudentCourseStatus(1, 3, ApplicationStatus.IN_PROGRESS)).thenReturn(updated);
+
+    // 【実行・検証】
+    mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 1, 3)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "status": "IN_PROGRESS" }
+                """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.studentCourseId").value(3))
+        .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+    verify(service, times(1)).updateStudentCourseStatus(1, 3, ApplicationStatus.IN_PROGRESS);
+  }
+
+  /**
+   * 申込状況の変更で、存在しない状態名（ABC）を送ったとき、
+   * JSONを変換する段階で400になり、Serviceは1回も呼ばれないことを確認するテストです。
+   */
+  @Test
+  void 申込状況の変更で存在しない状態名を指定した場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 1, 3)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "status": "ABC" }
+                """))
+        .andExpect(status().isBadRequest());
+
+    verify(service, never()).updateStudentCourseStatus(any(), any(), any());
+  }
+
+  /**
+   * 申込状況の変更で、状態（status）を送らなかったとき、
+   * 入力チェック（@NotNull）で400になり、Serviceは1回も呼ばれないことを確認するテストです。
+   */
+  @Test
+  void 申込状況の変更で状態を指定しなかった場合_400が返りサービスは呼ばれないこと() throws Exception {
+    mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 1, 3)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{}"))
+        .andExpect(status().isBadRequest());
+
+    verify(service, never()).updateStudentCourseStatus(any(), any(), any());
+  }
+
+  /**
+   * Serviceが「コースが見つからない」例外（StudentCourseNotFoundException）を投げたとき、
+   * 例外処理クラスにより、結果が404になり、例外のメッセージが本文で返ることを確認するテストです。
+   */
+  @Test
+  void 申込状況の変更でコースが見つからない場合_404とメッセージが返ること() throws Exception {
+    when(service.updateStudentCourseStatus(1, 999, ApplicationStatus.CONFIRMED))
+        .thenThrow(new StudentCourseNotFoundException("コースが見つかりません。"));
+
+    mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 1, 999)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "status": "CONFIRMED" }
+                """))
+        .andExpect(status().isNotFound())
+        .andExpect(content().string("コースが見つかりません。"));
+  }
+
+  /**
+   * Serviceが「前の状態へは戻せない」例外（InvalidStatusChangeException）を投げたとき、
+   * 例外処理クラスにより、結果が400になり、例外のメッセージが本文で返ることを確認するテストです。
+   */
+  @Test
+  void 申込状況の変更で前の状態へ戻そうとした場合_400とメッセージが返ること() throws Exception {
+    when(service.updateStudentCourseStatus(1, 1, ApplicationStatus.CONFIRMED))
+        .thenThrow(new InvalidStatusChangeException("前の状態へは戻せません。"));
+
+    mockMvc.perform(put("/students/{studentId}/courses/{courseId}/status", 1, 1)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "status": "CONFIRMED" }
+                """))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string("前の状態へは戻せません。"));
+  }
+
+  // ==================== 【正常系】validator：ルールを守っているデータのテスト ====================
   /**
    * 全部ルールどおりの受講生なら、入力チェックで「違反なし（0件）」になることを確認するテストです。
    * 「正しいデータが、まちがって怒られない」ことを確かめています。

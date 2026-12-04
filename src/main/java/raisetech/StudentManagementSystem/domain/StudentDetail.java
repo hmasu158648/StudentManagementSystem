@@ -8,9 +8,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 
 /**
- * 受講生詳細（受講生1人分の情報と、その受講生が受講するコース情報の一覧）をまとめたドメインオブジェクトです。
+ * 受講生詳細（受講生1人分の情報と、その受講生が受講するコース情報の一覧、申込状況の一覧）をまとめたドメインオブジェクトです。
  * データベースの1つのテーブルに対応するのではなく、画面やAPI（JSON）でやり取りするために
  * 「受講生」と「そのコース一覧」を1セットにしたものです。
  */
@@ -22,7 +23,7 @@ import raisetech.StudentManagementSystem.data.StudentCourse;
 //   （new StudentDetail() ができる。リクエストボディのJSONをこのクラスに変換するときにも使われる）
 @NoArgsConstructor
 // @AllArgsConstructor：全フィールドを引数に取るコンストラクターを自動で作る
-//   （new StudentDetail(student, studentCourseList) のように、作成と同時に値をセットできる）
+//   （new StudentDetail(student, studentCourseList, studentCourseStatusList) のように、作成と同時に値をセットできる）
 @AllArgsConstructor
 public class StudentDetail {
 
@@ -37,4 +38,11 @@ public class StudentDetail {
   @Schema(description = "受講生が受講するコース情報の一覧")
   @Valid
   private List<StudentCourse> studentCourseList;
+
+  // 各コースの申込状況の一覧（コースと申込状況は1対1なので、コースの数と同じ件数になる）
+  // コース一覧（studentCourseList）と並べて持たせることで、コースと申込状況を1回のやり取りでまとめて扱える
+  // 各申込状況の studentCourseId で、どのコースの状況か分かる
+  // （新規登録のときは、リクエストで送られてきた値は使わず、Serviceが仮申込で登録する）
+  @Schema(description = "各コースの申込状況の一覧")
+  private List<StudentCourseStatus> studentCourseStatusList;
 }

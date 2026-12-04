@@ -11,10 +11,6 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 class ApplicationStatusTest {
 
-  // @ParameterizedTest：同じテストを、値だけ変えて何回も実行する
-  // name：テスト結果に表示する名前（{0}・{1} に、1つ目・2つ目の値が入る）
-  // @CsvSource：1行が1回分のテスト。カンマの左が今の状態、右が変更後の状態
-  //   （文字列の "TEMPORARY" は、JUnitが自動で ApplicationStatus.TEMPORARY に変換してくれる）
   @ParameterizedTest(name = "{0} → {1} は変更できる")
   @CsvSource({
       "TEMPORARY, TEMPORARY",

@@ -1,72 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!--
-  【このファイルについて】
-  MyBatisのマッパーXMLです。データベース(MySQL)に実行するSQLを、ここにまとめて書いています。
-  Javaの StudentRepository インターフェースにはメソッドの宣言だけがあり、SQLの中身はこのファイルにあります。
-  （場所は application.properties の mybatis.mapper-locations=classpath*:/mapper/*.xml で指定している）
-
-  【読み方の基本】
-  ・<select>=検索、<insert>=登録、<update>=更新。それぞれ1つが、Javaの1つのメソッドに対応する
-  ・id の値 = Javaのメソッド名（ここがずれると起動時にエラーになる）
-  ・#{...} = Javaの引数（またはそのフィールド）の値が入る場所。値はSQLに直接埋め込まれず、安全に渡される
-  ・resultType = 検索結果の1行を、どのクラスに詰めるか（列名のsnake_caseはcamelCaseのフィールドに自動で対応する）
-  ・SQLの流れ：Service → Repositoryのメソッド呼び出し → このファイルの同じidのSQLを実行 → 結果をJavaに返す
--->
-<!-- namespace：このXMLが対応するJavaのインターフェース(StudentRepository)の完全な名前（パッケージ名付き） -->
 <mapper namespace="raisetech.StudentManagementSystem.repository.StudentRepository">
 
-  <!-- ==================== 検索（SELECT） ==================== -->
-
-  <!--  受講生を全件検索します（論理削除済みの受講生も含みます）。-->
-  <!--  ① id="search"：Javaのインターフェースのsearch()メソッドと結びつく名前 -->
-  <!--  ② resultType：取得した1行をStudentクラスに詰める（列名はキャメルケースに自動変換される） -->
-  <!--  ③ SELECT文：studentsテーブルの全行・全列を取得する。複数行なのでListで返る -->
+  <!-- 受講生を全件検索（論理削除済みを含む） -->
   <select id="search" resultType="raisetech.StudentManagementSystem.data.Student">
     SELECT * FROM students
   </select>
 
-  <!--  受講生をidで1人だけ検索します。-->
-  <!--  ① id="searchStudent"：searchStudent(Integer id)メソッドと結びつく -->
-  <!--  ② #{id}：メソッドの引数idの値がここに入る -->
-  <!--  ③ WHERE id = ...：idが一致する1行だけを取得し、Studentに詰めて返す（なければnull） -->
+  <!-- 受講生をidで検索 -->
   <select id="searchStudent" resultType="raisetech.StudentManagementSystem.data.Student">
     SELECT * FROM students WHERE id = #{id}
   </select>
 
-  <!--  受講生コース情報を全件検索します。-->
-  <!--  ① id="searchAllStudentCoursesList"：同名のJavaメソッドと結びつく -->
-  <!--  ② resultType：取得した1行をStudentCourseクラスに詰める -->
-  <!--  ③ SELECT文：students_coursesテーブルの全行・全列を取得し、Listで返す -->
-  <!--  ④ ORDER BY id：コースIDの小さい順に並べる（並び順を書かないと、順番が決まらず、検索のたびに変わることがあるため） -->
+  <!-- 受講生コース情報を全件検索 -->
   <select id="searchAllStudentCoursesList" resultType="raisetech.StudentManagementSystem.data.StudentCourse">
     SELECT * FROM students_courses ORDER BY id
   </select>
 
-  <!--  受講生IDに紐づく受講生コース情報を検索します。-->
-  <!--  ① id="searchStudentCourseList"：searchStudentCourseList(Integer studentId)メソッドと結びつく -->
-  <!--  ② resultType：取得した各行をStudentCourseクラスに詰める -->
-  <!--  ③ #{studentId}：メソッドの引数studentIdの値がここに入る -->
-  <!--  ④ WHERE student_id = ...：student_idが一致するコース情報だけを取得し、Listで返す -->
-  <!--  ⑤ ORDER BY id：コースIDの小さい順に並べる（全件検索と同じ並びにそろえる） -->
+  <!-- 受講生IDに紐づく受講生コース情報を検索 -->
   <select id="searchStudentCourseList" resultType="raisetech.StudentManagementSystem.data.StudentCourse">
     SELECT * FROM students_courses WHERE student_id = #{studentId} ORDER BY id
   </select>
 
-  <!--  申込状況を全件検索します。-->
-  <!--  ① id="searchAllStudentCourseStatusList"：同名のJavaメソッドと結びつく -->
-  <!--  ② status列の文字列（TEMPORARYなど）は、MyBatisがApplicationStatusの同じ名前の定数に自動で変換する -->
-  <!--  ③ ORDER BY student_course_id：コースIDの小さい順に並べる（コース一覧の並びと同じ順にそろえる） -->
+  <!-- 申込状況を全件検索（コース一覧と同じ並び） -->
   <select id="searchAllStudentCourseStatusList" resultType="raisetech.StudentManagementSystem.data.StudentCourseStatus">
     SELECT * FROM students_courses_status ORDER BY student_course_id
   </select>
 
-  <!--  受講生IDに紐づく申込状況を検索します。-->
-  <!--  ① 申込状況テーブルには受講生IDがないので、students_courses（sc）とJOINでつなぎ合わせる -->
-  <!--  ② ON：申込状況の student_course_id と、コースの id が同じ行どうしをつなぐ -->
-  <!--  ③ WHERE：つないだ結果から、コースの student_id が引数の studentId と同じものだけを残す -->
-  <!--  ④ SELECT scs.*：申込状況テーブル側の列だけを取り出す（コース側の列は不要なため） -->
-  <!--  ⑤ ORDER BY scs.student_course_id：コースIDの小さい順に並べる（コース一覧の並びと同じ順にそろえる） -->
+  <!-- 受講生IDに紐づく申込状況を検索 -->
   <select id="searchStudentCourseStatusList" resultType="raisetech.StudentManagementSystem.data.StudentCourseStatus">
     SELECT scs.*
     FROM students_courses_status scs
@@ -75,10 +36,7 @@
     ORDER BY scs.student_course_id
   </select>
 
-  <!--  受講生IDとコースIDを指定して、申込状況を1件検索します。-->
-  <!--  ① JOINで students_courses とつなぎ、コースの student_id が引数の studentId と同じものだけに絞る -->
-  <!--  ② そのコースが別の受講生のものなら、1件も見つからず null になる（持ち主の確認も兼ねる） -->
-  <!--  ③ ORDER BY がないのは、条件に合う行が最大1件で、並べる必要がないため -->
+  <!-- 受講生IDとコースIDで申込状況を検索（コースの持ち主の確認を兼ねる） -->
   <select id="searchStudentCourseStatus" resultType="raisetech.StudentManagementSystem.data.StudentCourseStatus">
     SELECT scs.*
     FROM students_courses_status scs
@@ -87,45 +45,25 @@
     AND scs.student_course_id = #{studentCourseId}
   </select>
 
-  <!-- ==================== 登録（INSERT） ==================== -->
-
-  <!-- 受講生を新規登録します。採番されたidは引数のstudentに設定されます。 -->
-  <!-- ① id="registerStudent"：registerStudent(Student student)メソッドと結びつく -->
-  <!-- ② #{name}など：引数のstudentの各フィールドの値が、VALUESの対応する位置に入る -->
-  <!--    （列名の並び(name, kana_name...)と、VALUESの並び(#{name}, #{kanaName}...)は同じ順番で1つずつ対応する） -->
-  <!-- ③ is_deleted：引数の値ではなく、SQLに直接書かれた false（未削除）で登録される -->
-  <!-- ④ useGeneratedKeys / keyProperty：追加後に自動採番されたidをstudentのidフィールドに反映する -->
-  <!--    （この後のコース登録で、採番されたidを受講生idとして使うために必要） -->
+  <!-- 受講生を登録（削除フラグは常にfalse） -->
   <insert id="registerStudent" useGeneratedKeys="true" keyProperty="id">
     INSERT INTO students (name, kana_name, nickname, email, area, age, sex, remark, is_deleted)
     VALUES (#{name}, #{kanaName}, #{nickname}, #{email}, #{area}, #{age}, #{sex}, #{remark}, false)
   </insert>
 
-  <!-- 受講生コース情報を新規登録します。採番されたidは引数に設定されます。 -->
-  <!-- ① id="registerStudentCourse"：registerStudentCourse(StudentCourse studentCourse)メソッドと結びつく -->
-  <!-- ② 引数のstudentCourseの値（#{studentId}・#{courseName}・#{courseStartAt}・#{courseEndAt}）が、VALUESの対応する位置に入る -->
-  <!--    （受講生id・開始日時・終了日時は、呼び出し前にServiceがセットした値が入る） -->
-  <!-- ③ useGeneratedKeys / keyProperty：自動採番されたidをstudentCourseのidフィールドに反映する -->
+  <!-- 受講生コース情報を登録 -->
   <insert id="registerStudentCourse" useGeneratedKeys="true" keyProperty="id">
     INSERT INTO students_courses (student_id, course_name, course_start_at, course_end_at)
     VALUES (#{studentId}, #{courseName}, #{courseStartAt}, #{courseEndAt})
   </insert>
 
-  <!-- 申込状況を新規登録します。採番されたidは引数に設定されます。 -->
-  <!-- ① #{studentCourseId}・#{status}：引数のstudentCourseStatusの値が入る -->
-  <!-- ② #{status}：ApplicationStatusの定数が、MyBatisによって名前の文字列（TEMPORARYなど）に変換されて保存される -->
-  <!-- ③ useGeneratedKeys / keyProperty：自動採番されたidをstudentCourseStatusのidフィールドに反映する -->
+  <!-- 申込状況を登録 -->
   <insert id="registerStudentCourseStatus" useGeneratedKeys="true" keyProperty="id">
     INSERT INTO students_courses_status (student_course_id, status)
     VALUES (#{studentCourseId}, #{status})
   </insert>
 
-  <!-- ==================== 更新（UPDATE） ==================== -->
-
-  <!-- 受講生情報を更新します。削除フラグ(is_deleted)も更新対象のため、論理削除にも利用できます。 -->
-  <!-- ① id="updateStudent"：updateStudent(Student student)メソッドと結びつく -->
-  <!-- ② 引数のstudentの各フィールドの値を、SETの各列に入れる（is_deletedを true にすると「削除した扱い」になる） -->
-  <!-- ③ WHEREのidが一致する1行だけを更新する（idを指定しないと全行が更新されてしまう） -->
+  <!-- 受講生を更新（削除フラグを含むので論理削除にも使う） -->
   <update id="updateStudent">
     UPDATE students
     SET name = #{name}, kana_name = #{kanaName}, nickname = #{nickname}, email = #{email},
@@ -133,19 +71,14 @@
     WHERE id = #{id}
   </update>
 
-  <!-- 受講生コース情報のコース名を更新します。 -->
-  <!-- ① id="updateStudentCourse"：updateStudentCourse(StudentCourse studentCourse)メソッドと結びつく -->
-  <!-- ② 引数のcourseNameを、SETのcourse_nameに入れる -->
-  <!-- ③ WHEREのidが一致するコース1行だけを更新する（コース名以外の列は変わらない） -->
+  <!-- コース名を更新 -->
   <update id="updateStudentCourse">
     UPDATE students_courses
     SET course_name = #{courseName}
     WHERE id = #{id}
   </update>
 
-  <!-- 申込状況の状態（status）を更新します。 -->
-  <!-- ① 更新するのは status だけ（student_course_id を書きかえて、別のコースに付け替えることはできない） -->
-  <!-- ② WHEREのidが一致する1行だけを更新する -->
+  <!-- 申込状況を更新 -->
   <update id="updateStudentCourseStatus">
     UPDATE students_courses_status
     SET status = #{status}

@@ -7,8 +7,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
  * 指定された受講生が見つからないときの例外です。
  * 処理の外まで出ると、ステータスコード404（見つからない）で返されます。
  */
-// @ResponseStatus：この例外が処理の外まで出たとき、返事のステータスコードを指定した番号にする目印
-// （実際に返す内容は、GlobalExceptionHandlerが、メッセージを本文にして決めている）
 @ResponseStatus(HttpStatus.NOT_FOUND)
 public class StudentNotFoundException extends RuntimeException {
 

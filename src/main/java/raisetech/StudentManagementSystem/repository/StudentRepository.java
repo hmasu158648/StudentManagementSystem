@@ -123,4 +123,20 @@ public interface StudentRepository {
    * @param studentCourseStatus 更新する申込状況（idで更新対象を特定）
    */
   void updateStudentCourseStatus(StudentCourseStatus studentCourseStatus);
+
+  /**
+   * 指定したコースの申込状況を削除します。
+   * コースは申込状況から参照されているため、コースより先に削除する必要があります。
+   *
+   * @param studentCourseId コースID（students_coursesテーブルのid）
+   */
+  void deleteStudentCourseStatus(Integer studentCourseId);
+
+  /**
+   * 受講生コース情報を削除します（物理削除）。
+   * 持ち主の確認はしません（その確認はServiceで行います）。
+   *
+   * @param id コースID
+   */
+  void deleteStudentCourse(Integer id);
 }

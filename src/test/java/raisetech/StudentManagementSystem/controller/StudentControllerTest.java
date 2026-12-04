@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -270,6 +271,33 @@ class StudentControllerTest {
                 """))
         .andExpect(status().isBadRequest())
         .andExpect(content().string("前の状態へは戻せません。"));
+  }
+
+  @Test
+  void コースの削除で_200とメッセージが返りServiceが呼ばれること() throws Exception {
+    mockMvc.perform(delete("/students/{studentId}/courses/{courseId}", 1, 3))
+        .andExpect(status().isOk())
+        .andExpect(content().string("削除処理が成功しました"));
+
+    verify(service, times(1)).deleteStudentCourse(1, 3);
+  }
+
+  @Test
+  void コースの削除でコースが見つからない場合_404とメッセージが返ること() throws Exception {
+    doThrow(new StudentCourseNotFoundException("コースが見つかりません。"))
+        .when(service).deleteStudentCourse(1, 999);
+
+    mockMvc.perform(delete("/students/{studentId}/courses/{courseId}", 1, 999))
+        .andExpect(status().isNotFound())
+        .andExpect(content().string("コースが見つかりません。"));
+  }
+
+  @Test
+  void コースの削除でIDが0以下の場合_400が返りServiceは呼ばれないこと() throws Exception {
+    mockMvc.perform(delete("/students/{studentId}/courses/{courseId}", 1, 0))
+        .andExpect(status().isBadRequest());
+
+    verify(service, never()).deleteStudentCourse(any(), any());
   }
 
   @Test

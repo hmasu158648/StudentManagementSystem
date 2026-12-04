@@ -18,7 +18,7 @@ import raisetech.StudentManagementSystem.exception.StudentNotFoundException;
 import raisetech.StudentManagementSystem.repository.StudentRepository;
 
 /**
- * 受講生に関する業務処理（検索・新規登録・更新・申込状況の変更）を担当するサービスクラスです。
+ * 受講生に関する業務処理（検索・新規登録・更新・申込状況の変更・コースの削除）を担当するサービスクラスです。
  * コントローラーからの依頼を受け、リポジトリ（データベース操作）を組み合わせて処理します。
  */
 @Service
@@ -197,5 +197,28 @@ public class StudentService {
     studentCourseStatus.setStatus(nextStatus);
     repository.updateStudentCourseStatus(studentCourseStatus);
     return studentCourseStatus;
+  }
+
+  /**
+   * 指定した受講生のコースを、申込状況といっしょに削除します。
+   * コースと申込状況は1対1なので、片方だけが残らないように同じトランザクションで削除します。
+   * 申込状況がコースを参照しているため、申込状況、コースの順に削除します。
+   * 申込状況がどの状態でも削除できます。受講生は削除しません。
+   *
+   * @param studentId 受講生ID
+   * @param courseId  コースID（受講生コース情報のid）
+   * @throws StudentCourseNotFoundException そのコースが、指定した受講生のものとして見つからない場合
+   */
+  @Transactional
+  public void deleteStudentCourse(Integer studentId, Integer courseId) {
+    boolean isOwnCourse = repository.searchStudentCourseList(studentId).stream()
+        .anyMatch(studentCourse -> studentCourse.getId().equals(courseId));
+    if (!isOwnCourse) {
+      throw new StudentCourseNotFoundException(
+          "受講生ID " + studentId + " の受講生に、コースID " + courseId + " のコースは見つかりません。");
+    }
+
+    repository.deleteStudentCourseStatus(courseId);
+    repository.deleteStudentCourse(courseId);
   }
 }

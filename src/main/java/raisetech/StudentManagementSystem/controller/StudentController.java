@@ -14,6 +14,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +27,7 @@ import raisetech.StudentManagementSystem.domain.StudentDetail;
 import raisetech.StudentManagementSystem.service.StudentService;
 
 /**
- * 受講生の一覧取得・検索・新規登録・更新・申込状況の変更に関するリクエストを受け付けるRESTコントローラーです。
+ * 受講生の一覧取得・検索・新規登録・更新・申込状況の変更・コースの削除に関するリクエストを受け付けるRESTコントローラーです。
  * 処理結果は画面（テンプレート）ではなく、JSONなどのレスポンスボディとして返します。
  */
 @Tag(name = "受講生管理", description = "受講生とコース情報を扱うAPI")
@@ -218,5 +219,44 @@ public class StudentController {
     StudentCourseStatus updated =
         service.updateStudentCourseStatus(studentId, courseId, request.getStatus());
     return ResponseEntity.ok(updated);
+  }
+
+  /**
+   * 指定した受講生のコースを、申込状況といっしょに削除します。
+   * 例：DELETE /students/1/courses/3 で、受講生1のコース3と、その申込状況を削除します。
+   *
+   * @param studentId 受講生ID（URLに含まれる）
+   * @param courseId  コースID（URLに含まれる。受講生コース情報のid）
+   * @return 処理結果のメッセージ（ステータス200）
+   */
+  @Operation(
+      summary = "コースの削除",
+      description = """
+          指定した受講生のコースを、そのコースの申込状況といっしょに削除します。
+
+          - コースと申込状況は1対1のため、申込状況だけを削除するAPIはありません
+          - データベースから実際に削除するため、元に戻せません
+          - 申込状況がどの状態でも削除できます
+          - 受講生は削除されません
+          - コースが存在しない、または指定した受講生のコースでない場合は404で、何も削除しません
+          """,
+      responses = {
+          @ApiResponse(responseCode = "200", description = "削除成功",
+              content = @Content(mediaType = "text/plain",
+                  schema = @Schema(type = "string", example = "削除処理が成功しました"))),
+          @ApiResponse(responseCode = "400", description = "IDが数値以外、または0以下の場合",
+              content = @Content),
+          @ApiResponse(responseCode = "404",
+              description = "コースが存在しない、または指定した受講生のコースでない場合",
+              content = @Content)
+      })
+  @DeleteMapping("/students/{studentId}/courses/{courseId}")
+  public ResponseEntity<String> deleteStudentCourse(
+      @Parameter(description = "受講生ID（1以上）", example = "1", required = true)
+      @PathVariable @Min(1) Integer studentId,
+      @Parameter(description = "コースID（1以上。受講生コース情報のid）", example = "3", required = true)
+      @PathVariable @Min(1) Integer courseId) {
+    service.deleteStudentCourse(studentId, courseId);
+    return ResponseEntity.ok("削除処理が成功しました");
   }
 }

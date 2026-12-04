@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @OpenAPIDefinition(
     info = @Info(
         title = "受講生管理システム",
-        description = "受講生とコース情報の検索・登録・更新を行うAPIです。",
+        description = "受講生とコース情報の検索・登録・更新・削除を行うAPIです。",
         version = "1.0.0"))
 @SpringBootApplication
 public class Application {

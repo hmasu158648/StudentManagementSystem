@@ -238,4 +238,26 @@ class StudentRepositoryTest {
     assertThat(sut.searchStudentCourseStatus(1, 1).getStatus())
         .isEqualTo(ApplicationStatus.COMPLETED);
   }
+
+  @Test
+  void 申込状況とコースを削除でき_他のコースは残ること() {
+    sut.deleteStudentCourseStatus(3);
+    sut.deleteStudentCourse(3);
+
+    assertThat(sut.searchStudentCourseStatus(1, 3)).isNull();
+    assertThat(sut.searchStudentCourseList(1))
+        .extracting(StudentCourse::getId)
+        .containsExactly(1, 2);
+    assertThat(sut.searchStudentCourseStatusList(1))
+        .extracting(StudentCourseStatus::getStudentCourseId)
+        .containsExactly(1, 2);
+    assertThat(sut.searchAllStudentCoursesList().size()).isEqualTo(22);
+    assertThat(sut.searchAllStudentCourseStatusList().size()).isEqualTo(22);
+  }
+
+  @Test
+  void 申込状況を残したままコースを削除しようとするとエラーになること() {
+    assertThatThrownBy(() -> sut.deleteStudentCourse(3))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
 }

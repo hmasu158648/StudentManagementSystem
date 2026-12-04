@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import raisetech.StudentManagementSystem.controller.converter.StudentConverter;
@@ -274,5 +276,38 @@ class StudentServiceTest {
         () -> sut.updateStudentCourseStatus(1, 1, ApplicationStatus.CONFIRMED));
     verify(repository, never()).updateStudentCourseStatus(any());
     assertEquals(ApplicationStatus.COMPLETED, studentCourseStatus.getStatus());
+  }
+
+  @Test
+  void コースの削除_申込状況_コースの順に削除が呼ばれること() {
+    StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(3);
+    when(repository.searchStudentCourseList(1)).thenReturn(List.of(studentCourse));
+
+    sut.deleteStudentCourse(1, 3);
+
+    InOrder inOrder = inOrder(repository);
+    inOrder.verify(repository).deleteStudentCourseStatus(3);
+    inOrder.verify(repository).deleteStudentCourse(3);
+  }
+
+  @Test
+  void コースの削除_その受講生のコースでない場合_StudentCourseNotFoundExceptionが発生し削除は呼ばれないこと() {
+    StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(3);
+    when(repository.searchStudentCourseList(1)).thenReturn(List.of(studentCourse));
+
+    assertThrows(StudentCourseNotFoundException.class, () -> sut.deleteStudentCourse(1, 4));
+    verify(repository, never()).deleteStudentCourseStatus(any());
+    verify(repository, never()).deleteStudentCourse(any());
+  }
+
+  @Test
+  void コースの削除_受講生にコースがない場合_StudentCourseNotFoundExceptionが発生し削除は呼ばれないこと() {
+    when(repository.searchStudentCourseList(999)).thenReturn(List.of());
+
+    assertThrows(StudentCourseNotFoundException.class, () -> sut.deleteStudentCourse(999, 3));
+    verify(repository, never()).deleteStudentCourseStatus(any());
+    verify(repository, never()).deleteStudentCourse(any());
   }
 }

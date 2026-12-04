@@ -85,4 +85,14 @@
     WHERE id = #{id}
   </update>
 
+  <!-- コースIDを指定して申込状況を削除 -->
+  <delete id="deleteStudentCourseStatus">
+    DELETE FROM students_courses_status WHERE student_course_id = #{studentCourseId}
+  </delete>
+
+  <!-- 受講生コース情報を削除（先に申込状況を削除しておく） -->
+  <delete id="deleteStudentCourse">
+    DELETE FROM students_courses WHERE id = #{id}
+  </delete>
+
 </mapper>

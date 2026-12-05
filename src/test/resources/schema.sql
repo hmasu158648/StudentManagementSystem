@@ -1,3 +1,4 @@
+-- テスト用のテーブル定義
 CREATE TABLE IF NOT EXISTS students
 (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -19,7 +20,15 @@ CREATE TABLE IF NOT EXISTS students_courses
   course_name VARCHAR(50) NOT NULL,
   course_start_at TIMESTAMP,
   course_end_at TIMESTAMP,
-  -- 同じ受講生が同じコースを重複して登録できないようにする
   UNIQUE (student_id, course_name),
   FOREIGN KEY (student_id) REFERENCES students (id)
+);
+
+CREATE TABLE IF NOT EXISTS students_courses_status
+(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  student_course_id INT NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'TEMPORARY',
+  UNIQUE (student_course_id),
+  FOREIGN KEY (student_course_id) REFERENCES students_courses (id)
 );

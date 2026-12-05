@@ -5,95 +5,119 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import raisetech.StudentManagementSystem.data.ApplicationStatus;
 import raisetech.StudentManagementSystem.data.Student;
 import raisetech.StudentManagementSystem.data.StudentCourse;
+import raisetech.StudentManagementSystem.data.StudentCourseStatus;
 import raisetech.StudentManagementSystem.domain.StudentDetail;
 
 /**
  * StudentConverter（受講生とコース情報を、受講生詳細にまとめる係）のテストクラスです。
  * Springやデータベースは使わず、StudentConverterを直接 new して動きを確かめます。
- *
- * <p>【テストって何？】
- * 「このメソッドは、こういう入力のとき、こういう結果になるはず」という予想を、プログラムで自動チェックするものです。
- * テストは、次の3つの手順で書くとわかりやすくなります。
- * <ol>
- *   <li>【事前準備】テストに使うデータを用意する</li>
- *   <li>【実行】テストしたいメソッドを呼ぶ</li>
- *   <li>【検証】結果が予想どおりか確認する</li>
- * </ol>
  */
 class StudentConverterTest {
 
-  // sut：System Under Test（テストの対象）の略。ここではテストしたいStudentConverterのこと
   private StudentConverter sut;
 
-  /**
-   * 各テストが始まる前に毎回呼ばれ、テスト対象のStudentConverterを新しく作ります。
-   * テストごとに作り直すので、前のテストの影響を受けません。
-   */
-  // @BeforeEach：「それぞれの@Testの前に、毎回このメソッドを実行してね」という目印
   @BeforeEach
   void before() {
     sut = new StudentConverter();
   }
 
-  /**
-   * 受講生1人と、その人のコース1つを渡したとき、
-   * 受講生とコースがセットになった受講生詳細が1件作られることを確かめます。
-   */
-  // @Test：「このメソッドはテストだよ」という目印
   @Test
   void 受講生一覧とコース情報から_受講生ごとの詳細情報を作成できること() {
-    // 【事前準備】受講生を1人と、その人のコースを１つ用意する
     Integer id = 999;
     Student student = new Student();
     student.setId(id);
 
-    // コースの持ち主として、同じid（999）を studentId にセットする
     StudentCourse studentCourse = new StudentCourse();
     studentCourse.setStudentId(id);
 
-    //【実行】受講生の一覧とコースの一覧を渡して、受講生詳細の一覧を作ってもらう
-    List<StudentDetail> actual = sut.convertStudentDetails(List.of(student), List.of(studentCourse));
+    List<StudentDetail> actual = sut.convertStudentDetails(List.of(student), List.of(studentCourse), List.of());
 
-    // 【検証】assertThat(調べたい値)に続けて「こうなっているはず」を書く。違っていたらテストは失敗する
-    // 受講生詳細が1件だけできている（hasSize(1)：要素数が1）
     assertThat(actual).hasSize(1);
-    // 入れた受講生が、そのまま入っている（isEqualTo：同じ内容かどうか）
     assertThat(actual.get(0).getStudent()).isEqualTo(student);
-    // コースの一覧に、用意したコースだけが入っている（containsExactly：ちょうどこの要素だけ）
     assertThat(actual.get(0).getStudentCourseList()).containsExactly(studentCourse);
   }
 
-  /**
-   * 他の受講生のコースが混ざっていても、
-   * 受講生のidとコースの受講生idが一致するコースだけが割り当てられることを確かめます。
-   */
   @Test
   void 受講生一覧とコース情報から_受講生IDが一致するコースだけが割り当てられること() {
-    // 【事前準備】受講生１人と、その人のコース・別のコースを１つずつ用意する
     Integer id = 999;
-    Integer otherId = 111; // 別の受講生のid
+    Integer otherId = 111;
 
     Student student = new Student();
     student.setId(id);
 
-    // この受講生（999）のコース
     StudentCourse studentCourse = new StudentCourse();
     studentCourse.setStudentId(id);
 
-    // 別の受講生（111）のコース。999の人には割り当てられないはず
     StudentCourse otherStudentCourse = new StudentCourse();
     otherStudentCourse.setStudentId(otherId);
 
-    //【実行】2つのコースを両方渡して、振り分けてもらう
-    List<StudentDetail> actual = sut.convertStudentDetails(List.of(student), List.of(otherStudentCourse, studentCourse));
+    List<StudentDetail> actual = sut.convertStudentDetails(List.of(student), List.of(otherStudentCourse, studentCourse), List.of());
 
-    //【検証】
-    // 受講生は1人だけなので、受講生詳細も1件
     assertThat(actual).hasSize(1);
     assertThat(actual.get(0).getStudent()).isEqualTo(student);
-    // 別の受講生のコース（otherStudentCourse）は入らず、自分のコースだけが入っている
     assertThat(actual.get(0).getStudentCourseList()).containsExactly(studentCourse);
+  }
+
+  @Test
+  void 受講生一覧とコースと申込状況から_受講生のコースに紐づく申込状況だけが割り当てられること() {
+    Student student = new Student();
+    student.setId(999);
+    Student otherStudent = new Student();
+    otherStudent.setId(111);
+
+    StudentCourse studentCourse = new StudentCourse();
+    studentCourse.setId(1);
+    studentCourse.setStudentId(999);
+
+    StudentCourse otherStudentCourse = new StudentCourse();
+    otherStudentCourse.setId(2);
+    otherStudentCourse.setStudentId(111);
+
+    StudentCourseStatus studentCourseStatus = new StudentCourseStatus();
+    studentCourseStatus.setStudentCourseId(1);
+    studentCourseStatus.setStatus(ApplicationStatus.CONFIRMED);
+
+    StudentCourseStatus otherStudentCourseStatus = new StudentCourseStatus();
+    otherStudentCourseStatus.setStudentCourseId(2);
+    otherStudentCourseStatus.setStatus(ApplicationStatus.COMPLETED);
+
+    List<StudentDetail> actual = sut.convertStudentDetails(
+        List.of(student, otherStudent),
+        List.of(otherStudentCourse, studentCourse),
+        List.of(otherStudentCourseStatus, studentCourseStatus));
+
+    assertThat(actual).hasSize(2);
+    assertThat(actual.get(0).getStudentCourseStatusList()).containsExactly(studentCourseStatus);
+    assertThat(actual.get(1).getStudentCourseStatusList()).containsExactly(otherStudentCourseStatus);
+  }
+
+  @Test
+  void 受講生が複数のコースを持つ場合_すべてのコースの申込状況が割り当てられること() {
+    Student student = new Student();
+    student.setId(999);
+
+    StudentCourse course1 = new StudentCourse();
+    course1.setId(1);
+    course1.setStudentId(999);
+    StudentCourse course2 = new StudentCourse();
+    course2.setId(2);
+    course2.setStudentId(999);
+
+    StudentCourseStatus status1 = new StudentCourseStatus();
+    status1.setStudentCourseId(1);
+    status1.setStatus(ApplicationStatus.TEMPORARY);
+    StudentCourseStatus status2 = new StudentCourseStatus();
+    status2.setStudentCourseId(2);
+    status2.setStatus(ApplicationStatus.IN_PROGRESS);
+
+    List<StudentDetail> actual = sut.convertStudentDetails(
+        List.of(student), List.of(course1, course2), List.of(status1, status2));
+
+    assertThat(actual).hasSize(1);
+    assertThat(actual.get(0).getStudentCourseStatusList())
+        .containsExactlyInAnyOrder(status1, status2);
   }
 }

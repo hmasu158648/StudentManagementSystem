@@ -1,3 +1,4 @@
+-- テスト用の初期データ
 INSERT INTO students (id,name,kana_name,nickname,email,area,age,sex,remark,is_deleted) VALUES
 	 (1,'山田太郎','ヤマダタロウ','タロー','taro.yamada@example.com','大阪府',25,'男性','備考欄を更新しました',0),
 	 (2,'佐藤花子','サトウハナコ','ハナ','hanako.sato@example.com','兵庫県',31,'女性',NULL,0),
@@ -15,7 +16,6 @@ INSERT INTO students (id,name,kana_name,nickname,email,area,age,sex,remark,is_de
 	 (16,'山本健一','ヤマモトケンイチ','ケン坊','kenich.yamamoto@example.com','兵庫県',33,'男性','REST APIで新規登録',0),
 	 (19,'中尾学','ナカオマナブ','マナブ','manabu.nakao@example.com','富山県',43,'女性よりの男性','REST APIで新規登録',0),
 	 (21,'尾崎隆','オザキタカシ','タカシ','ozaki.takashi@example.com','和歌山県',23,'男性','REST APIで新規登録',0);
-
 
 INSERT INTO students_courses (id,student_id,course_name,course_start_at,course_end_at) VALUES
 	 (1,1,'Javaコース','2026-04-01 00:00:00','2026-09-30 00:00:00'),
@@ -42,6 +42,31 @@ INSERT INTO students_courses (id,student_id,course_name,course_start_at,course_e
 	 (24,19,'Javaコース','2026-11-06 15:50:08',NULL),
 	 (26,21,'Javaコース','2026-11-07 22:58:53','2027-11-07 22:58:53');
 
--- id を指定して登録したので、次の自動採番が既存の最大値の次から始まるようにする
+INSERT INTO students_courses_status (id,student_course_id,status) VALUES
+	 (101,1,'COMPLETED'),
+	 (102,2,'IN_PROGRESS'),
+	 (103,3,'CONFIRMED'),
+	 (104,4,'COMPLETED'),
+	 (105,5,'IN_PROGRESS'),
+	 (106,6,'TEMPORARY'),
+	 (107,7,'COMPLETED'),
+	 (108,8,'IN_PROGRESS'),
+	 (109,9,'IN_PROGRESS'),
+	 (110,10,'COMPLETED'),
+	 (111,11,'COMPLETED'),
+	 (112,12,'CONFIRMED'),
+	 (113,13,'IN_PROGRESS'),
+	 (114,14,'COMPLETED'),
+	 (115,15,'CONFIRMED'),
+	 (116,16,'IN_PROGRESS'),
+	 (117,17,'IN_PROGRESS'),
+	 (118,19,'TEMPORARY'),
+	 (119,20,'TEMPORARY'),
+	 (120,21,'TEMPORARY'),
+	 (121,23,'TEMPORARY'),
+	 (122,24,'TEMPORARY'),
+	 (123,26,'TEMPORARY');
+
 ALTER TABLE students ALTER COLUMN id RESTART WITH 22;
 ALTER TABLE students_courses ALTER COLUMN id RESTART WITH 27;
+ALTER TABLE students_courses_status ALTER COLUMN id RESTART WITH 124;

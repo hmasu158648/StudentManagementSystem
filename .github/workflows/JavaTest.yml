@@ -1,31 +1,111 @@
-name: Java CI with Gradle
+# ===== この手順書の名前（GitHubのActionsタブに表示されます）=====
+name: Java CD with Gradle
 
+# ===== いつ動くか =====
+# mainブランチにpushしたとき、または mainに向けたプルリクエストを作ったときに、ロボットが動きます
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
 
+# ===== 何度も使う「お店の情報」をまとめた欄 =====
+env:
+  # EC2に入るときのユーザー名
+  EC2_USER: 'ec2-user'
+  # EC2の住所（IPアドレス）。公開リポジトリなので、直接書かずにGitHubの金庫(Secrets)から取り出します
+  EC2_HOST: ${{ secrets.EC2_HOST }}
+  # 作ったお弁当（JARファイル）の置き場所。「*」は「どんな名前でもよい」という意味です
+  SRC_PATH: 'build/libs/*.jar'
+  # お弁当をお店（EC2）のどこに、何という名前で置くか
+  DEST_PATH: '/home/ec2-user/StudentManagement.jar'
+
+# ===== ロボットのお仕事 =====
 jobs:
-  build:
+  # お仕事の名前（自由に付けられます）
+  deploy:
 
+    # ロボットが使うパソコンの種類（Ubuntuという、Linuxの仲間です）
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up JDK 21
-      uses: actions/setup-java@v4
-      with:
-        java-version: '21'
-        distribution: 'temurin'
+      # 【1】GitHubから、最新のプログラム（レシピ）を取ってきます
+      - uses: actions/checkout@v4
 
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
+      # 【2】Java 21を使える状態にします
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
+      # 【3】Gradle（アプリを作る道具）を使える状態にします
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
 
-    - name: Build with Gradle Wrapper
-      run: ./gradlew test
+      # 【4】gradlewを「実行してよいファイル」にします（Windowsで作ったファイルは、これが必要です）
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # 【5】テストをします（味見）。失敗したら、ここで止まります
+      - name: Test with Gradle Wrapper
+        run: ./gradlew test
+
+      # 【6】アプリを1つにまとめた JARファイル（お弁当）を作ります
+      - name: Build with Gradle Wrapper
+        run: ./gradlew bootJar
+
+      # 【7】お弁当（JAR）をEC2へ送ります（scp）
+      - name: SCP Copy Application to EC2
+        env:
+          # 金庫(Secrets)から、EC2に入るためのカギ(pemファイルの中身)を取り出します
+          PRIVATE_KEY: ${{ secrets.AWS_EC2_PRIVATE_KEY }}
+        run: |
+          echo "$PRIVATE_KEY" > private_key && chmod 600 private_key
+          scp -o StrictHostKeyChecking=no -i private_key $SRC_PATH $EC2_USER@$EC2_HOST:$DEST_PATH
+
+      # 【8】EC2に入って、アプリを新しいお弁当に入れ替えます（ssh）
+      - name: SSH Application Deploy
+        uses: appleboy/ssh-action@master
+        with:
+          # どこに入るか（EC2の住所）
+          host: ${{ env.EC2_HOST }}
+          # 誰として入るか
+          username: ${{ env.EC2_USER }}
+          # 入るためのカギ
+          key: ${{ secrets.AWS_EC2_PRIVATE_KEY }}
+          # 下のscriptの中で使いたい情報（お弁当の置き場所）
+          envs: DEST_PATH
+          # ここから下は、EC2の中で実行するコマンドです
+          script: |
+            # お店（EC2）のソフトを最新にします
+            sudo yum update -y
+            # サービス登録ファイル（アプリを管理してもらうための登録書）が、すでにあるか確かめます
+            if [ -f /etc/systemd/system/StudentManagement.service ]; then
+              echo "already exists Service File"
+            else
+            cat <<EOL | sudo tee -a /etc/systemd/system/StudentManagement.service
+            [Unit]
+            Description = StudentManagement App
+
+            [Service]
+            ExecStart = java -jar ${DEST_PATH}
+            EnvironmentFile = /etc/sysconfig/StudentManagement
+            Restart = no
+            Type = simple
+            User = ec2-user
+            Group = ec2-user
+            SuccessExitStatus = 143
+
+            [Install]
+            WantedBy = multi-user.target
+            EOL
+            fi
+
+            # 登録書を読み直してもらいます
+            sudo systemctl daemon-reload
+            # すでに動いていれば「再起動」、止まっていれば「開始」します
+            if sudo systemctl status StudentManagement 2>&1 | grep "Active: active (running)" ; then
+              sudo systemctl restart StudentManagement
+            else
+              sudo systemctl start StudentManagement
+            fi

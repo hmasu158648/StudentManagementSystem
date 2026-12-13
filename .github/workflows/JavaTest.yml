@@ -75,34 +75,35 @@ jobs:
           key: ${{ secrets.AWS_EC2_PRIVATE_KEY }}
           # 下のscriptの中で使いたい情報（お弁当の置き場所）
           envs: DEST_PATH
+          # ---- 参考資料（初回のみ使った処理。今は使いません）----
+          # サービス登録ファイルを作る処理です
+          #   if [ -f /etc/systemd/system/StudentManagement.service ]; then
+          #     echo "already exists Service File"
+          #   else
+          #   cat <<EOL | sudo tee -a /etc/systemd/system/StudentManagement.service
+          #   [Unit]
+          #   Description = StudentManagement App
+          #
+          #   [Service]
+          #   ExecStart = java -jar ${DEST_PATH}
+          #   EnvironmentFile = /etc/sysconfig/StudentManagement
+          #   Restart = no
+          #   Type = simple
+          #   User = ec2-user
+          #   Group = ec2-user
+          #   SuccessExitStatus = 143
+          #
+          #   [Install]
+          #   WantedBy = multi-user.target
+          #   EOL
+          #   fi
+          # 登録書を読み直してもらいます
+          #   sudo systemctl daemon-reload
+          # ---- ここから下が、今回使う処理です ----
           # ここから下は、EC2の中で実行するコマンドです
           script: |
             # お店（EC2）のソフトを最新にします
             sudo yum update -y
-            # サービス登録ファイル（アプリを管理してもらうための登録書）が、すでにあるか確かめます
-            if [ -f /etc/systemd/system/StudentManagement.service ]; then
-              echo "already exists Service File"
-            else
-            cat <<EOL | sudo tee -a /etc/systemd/system/StudentManagement.service
-            [Unit]
-            Description = StudentManagement App
-
-            [Service]
-            ExecStart = java -jar ${DEST_PATH}
-            EnvironmentFile = /etc/sysconfig/StudentManagement
-            Restart = no
-            Type = simple
-            User = ec2-user
-            Group = ec2-user
-            SuccessExitStatus = 143
-
-            [Install]
-            WantedBy = multi-user.target
-            EOL
-            fi
-
-            # 登録書を読み直してもらいます
-            sudo systemctl daemon-reload
             # すでに動いていれば「再起動」、止まっていれば「開始」します
             if sudo systemctl status StudentManagement 2>&1 | grep "Active: active (running)" ; then
               sudo systemctl restart StudentManagement

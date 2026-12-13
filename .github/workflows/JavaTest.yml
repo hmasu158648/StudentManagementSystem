@@ -1,82 +1,82 @@
-# ===== この手順書の名前（GitHubのActionsタブに表示されます）=====
+# ===== ワークフロー名（GitHubのActionsタブに表示される） =====
 name: Java CD with Gradle
 
-# ===== いつ動くか =====
-# mainブランチにpushしたとき、または mainに向けたプルリクエストを作ったときに、ロボットが動きます
+# ===== 実行トリガー =====
+# mainブランチへのpush、およびmain向けのプルリクエスト作成・更新時に実行する
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
 
-# ===== 何度も使う「お店の情報」をまとめた欄 =====
+# ===== 共通の環境変数 =====
 env:
-  # EC2に入るときのユーザー名
+  # EC2の接続ユーザー名
   EC2_USER: 'ec2-user'
-  # EC2の住所（IPアドレス）。公開リポジトリなので、直接書かずにGitHubの金庫(Secrets)から取り出します
+  # EC2のホスト（IPアドレス）。公開リポジトリのため、直接記述せずSecretsで管理する
   EC2_HOST: ${{ secrets.EC2_HOST }}
-  # 作ったお弁当（JARファイル）の置き場所。「*」は「どんな名前でもよい」という意味です
+  # ビルド成果物（JARファイル）のパス
   SRC_PATH: 'build/libs/*.jar'
-  # お弁当をお店（EC2）のどこに、何という名前で置くか
+  # EC2上の配置先パス
   DEST_PATH: '/home/ec2-user/StudentManagement.jar'
 
-# ===== ロボットのお仕事 =====
+# ===== ジョブ定義 =====
 jobs:
-  # お仕事の名前（自由に付けられます）
+  # テスト、ビルド、EC2へのデプロイを行う
   deploy:
 
-    # ロボットが使うパソコンの種類（Ubuntuという、Linuxの仲間です）
+    # 実行環境（Ubuntu）
     runs-on: ubuntu-latest
     steps:
-      # 【1】GitHubから、最新のプログラム（レシピ）を取ってきます
+      # [1] ソースコードのチェックアウト
       - uses: actions/checkout@v4
 
-      # 【2】Java 21を使える状態にします
+      # [2] JDK 21のセットアップ
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
-      # 【3】Gradle（アプリを作る道具）を使える状態にします
+      # [3] Gradleのセットアップ
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
 
-      # 【4】gradlewを「実行してよいファイル」にします（Windowsで作ったファイルは、これが必要です）
+      # [4] gradlewに実行権限を付与（Windowsで作成したファイルは実行権限がないため）
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # 【5】テストをします（味見）。失敗したら、ここで止まります
+      # [5] テストの実行（失敗した場合は以降の処理を中止する）
       - name: Test with Gradle Wrapper
         run: ./gradlew test
 
-      # 【6】アプリを1つにまとめた JARファイル（お弁当）を作ります
+      # [6] 実行可能JARのビルド
       - name: Build with Gradle Wrapper
         run: ./gradlew bootJar
 
-      # 【7】お弁当（JAR）をEC2へ送ります（scp）
+      # [7] JARファイルをEC2へ転送（scp）
       - name: SCP Copy Application to EC2
         env:
-          # 金庫(Secrets)から、EC2に入るためのカギ(pemファイルの中身)を取り出します
+          # EC2接続用の秘密鍵（pemファイルの内容）をSecretsから取得する
           PRIVATE_KEY: ${{ secrets.AWS_EC2_PRIVATE_KEY }}
         run: |
           echo "$PRIVATE_KEY" > private_key && chmod 600 private_key
           scp -o StrictHostKeyChecking=no -i private_key $SRC_PATH $EC2_USER@$EC2_HOST:$DEST_PATH
 
-      # 【8】EC2に入って、アプリを新しいお弁当に入れ替えます（ssh）
+      # [8] EC2にSSH接続し、アプリケーションを新しいJARに入れ替える
       - name: SSH Application Deploy
         uses: appleboy/ssh-action@master
         with:
-          # どこに入るか（EC2の住所）
+          # 接続先ホスト
           host: ${{ env.EC2_HOST }}
-          # 誰として入るか
+          # 接続ユーザー
           username: ${{ env.EC2_USER }}
-          # 入るためのカギ
+          # 接続用の秘密鍵
           key: ${{ secrets.AWS_EC2_PRIVATE_KEY }}
-          # 下のscriptの中で使いたい情報（お弁当の置き場所）
+          # script内で参照する環境変数（JARの配置先パス）
           envs: DEST_PATH
-          # ---- 参考資料（初回のみ使った処理。今は使いません）----
-          # サービス登録ファイルを作る処理です
+          # ---- 参考: 初回のみ実行した処理（現在は使用しない）----
+          # サービス定義ファイルの作成
           #   if [ -f /etc/systemd/system/StudentManagement.service ]; then
           #     echo "already exists Service File"
           #   else
@@ -97,14 +97,14 @@ jobs:
           #   WantedBy = multi-user.target
           #   EOL
           #   fi
-          # 登録書を読み直してもらいます
+          # systemdの設定を再読み込み
           #   sudo systemctl daemon-reload
-          # ---- ここから下が、今回使う処理です ----
-          # ここから下は、EC2の中で実行するコマンドです
+          # ---- 以下が現在実行している処理 ----
+          # scriptの内容はEC2上で実行される
           script: |
-            # お店（EC2）のソフトを最新にします
+            # OSのパッケージを更新する
             sudo yum update -y
-            # すでに動いていれば「再起動」、止まっていれば「開始」します
+            # サービスが稼働中の場合は再起動し、停止中の場合は起動する
             if sudo systemctl status StudentManagement 2>&1 | grep "Active: active (running)" ; then
               sudo systemctl restart StudentManagement
             else

@@ -1,0 +1,77 @@
+#!/bin/bash
+# EC2の初回起動時に、rootで1回だけ実行される初期設定
+# 実行結果は /var/log/cloud-init-output.log で確認できる
+set -euo pipefail
+
+# 失敗したら10秒待ってやり直す（最大12回）
+retry() {
+  for _ in $(seq 1 12); do
+    if "$@"; then
+      return 0
+    fi
+    sleep 10
+  done
+  echo "失敗しました: $1" >&2
+  return 1
+}
+
+# [1] Java 21と、RDSに接続するためのクライアントを入れる
+retry dnf install -y java-21-amazon-corretto-devel mariadb105
+
+# [2] DBのパスワードをSSMパラメータストアから読み取る
+TOKEN=$(curl -sf -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+REGION=$(curl -sf -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
+DB_PASSWORD=$(retry aws ssm get-parameter --region "$REGION" --name "${password_parameter}" \
+  --with-decryption --query Parameter.Value --output text)
+
+# [3] アプリの環境変数ファイルを作る（パスワードを含むため、rootだけが読めるようにする）
+ESCAPED_PASSWORD=$(printf '%s' "$DB_PASSWORD" | sed 's/[\\`$]/\\&/g')
+install -m 600 /dev/null /etc/sysconfig/StudentManagement
+cat > /etc/sysconfig/StudentManagement <<ENV_EOF
+SPRING_DATASOURCE_URL=jdbc:mysql://${db_host}:3306/${db_name}
+SPRING_DATASOURCE_USERNAME=${db_username}
+DB_PASSWORD="$ESCAPED_PASSWORD"
+ENV_EOF
+
+# [4] アプリをサービスとして登録する（JARはまだないので、起動はしない）
+cat > /etc/systemd/system/StudentManagement.service <<'SERVICE_EOF'
+[Unit]
+Description=StudentManagement App
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/java -jar /home/ec2-user/StudentManagement.jar
+EnvironmentFile=/etc/sysconfig/StudentManagement
+Restart=no
+Type=simple
+User=ec2-user
+Group=ec2-user
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+SERVICE_EOF
+systemctl daemon-reload
+systemctl enable StudentManagement
+
+# [5] テーブルを作り、受講生が1人もいないときだけ初期データを入れる
+cat > /root/schema.sql <<'SQL_EOF'
+${schema_sql}
+SQL_EOF
+cat > /root/data.sql <<'SQL_EOF'
+START TRANSACTION;
+${data_sql}
+COMMIT;
+SQL_EOF
+
+export MYSQL_PWD="$DB_PASSWORD"
+run_sql() {
+  mysql --ssl --default-character-set=utf8mb4 -h "${db_host}" -u "${db_username}" "${db_name}" "$@"
+}
+retry run_sql -e "SELECT 1"
+run_sql < /root/schema.sql
+if [ "$(run_sql -N -e 'SELECT COUNT(*) FROM students')" = "0" ]; then
+  run_sql < /root/data.sql
+fi
+echo "初期設定が完了しました"

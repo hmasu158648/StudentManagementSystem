@@ -1,0 +1,8 @@
+# このファイルを terraform.tfvars という名前でコピーし、値を書き換えて使う
+# terraform.tfvars はパスワードを含むため、Gitの管理対象外にしている
+
+# 自分のIPアドレス（https://checkip.amazonaws.com で確認できる）
+my_ip_cidr = "203.0.113.10/32"
+
+# RDSのパスワード（8文字以上。/ @ " と空白は使えない）
+db_password = "ここにパスワードを書く"

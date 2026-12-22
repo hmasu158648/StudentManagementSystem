@@ -11,6 +11,7 @@
 - [セットアップと起動](#セットアップと起動)
 - [テスト](#テスト)
 - [CI/CD](#cicd)
+- [AWS 環境の構築と削除](#aws-環境の構築と削除)
 - [今後の課題](#今後の課題)
 
 ## 使用技術
@@ -26,6 +27,7 @@
 | ビルド | Gradle |
 | CI/CD | GitHub Actions |
 | 実行環境 | AWS (EC2、RDS) |
+| インフラ管理 | Terraform |
 
 ## API 一覧
 
@@ -324,6 +326,84 @@ GitHub Actions ([`.github/workflows/JavaTest.yml`](.github/workflows/JavaTest.ym
 - 接続情報は GitHub Secrets (`EC2_HOST`、`AWS_EC2_PRIVATE_KEY`) で管理します。
 - プルリクエストの時点でも、EC2 へのデプロイまで実行します。
 - 学習用の EC2 を停止している間は、[3] の転送で失敗します。
+
+## AWS 環境の構築と削除
+
+EC2、RDS、ネットワーク、セキュリティグループを Terraform ([`terraform/`](terraform)) で管理しています。使わないときは削除し、必要なときに同じ環境を作り直せます。
+
+```mermaid
+flowchart LR
+    User[利用者] -->|8080番| EC2
+    Dev[開発者のPC] -->|22番<br>自分のIPのみ| EC2
+    subgraph VPC
+        subgraph パブリックサブネット
+            EC2[EC2<br>Spring Boot]
+        end
+        subgraph プライベートサブネット
+            RDS[(RDS<br>MySQL)]
+        end
+        EC2 -->|3306番| RDS
+    end
+```
+
+### 必要なもの
+- Terraform 1.11 以上
+- AWS CLI (認証情報を設定済みであること)
+- 東京リージョンの EC2 キーペア `java-course-key` と、その秘密鍵 `~/.ssh/java-course-key.pem`
+
+キーペアは Terraform の管理対象外です。環境を削除しても残ります。
+
+### 準備 (初回のみ)
+
+`terraform/terraform.tfvars.example` を `terraform.tfvars` という名前でコピーし、自分の IP アドレスと DB のパスワードを書きます。`terraform.tfvars` は Git の管理対象外です。
+
+```powershell
+cd terraform
+terraform init
+```
+
+### 作成 (復元)
+
+[1] `terraform` フォルダで、作成される内容を確認してから実行します。
+
+```powershell
+terraform apply
+```
+
+EC2 の初回起動時に、Java のインストール、環境変数とサービスの設定、テーブルの作成、初期データの登録を自動で行います。テーブルと初期データには、テスト用の [`schema.sql`](src/test/resources/schema.sql) と [`data.sql`](src/test/resources/data.sql) を使います。
+
+[2] 表示された `deploy_commands` を、リポジトリの直下で上から順に実行し、アプリを配置します。
+
+[3] 表示された `app_url` にアクセスし、受講生の一覧が返ることを確認します。
+
+### 削除
+
+```powershell
+terraform destroy
+```
+
+- RDS のデータは完全に消えます。作り直すと、初期データの状態に戻ります。
+- `terraform.tfstate` は、作成したリソースの記録です。失うと Terraform から削除できなくなるため、消さないでください。
+
+### GitHub Actions でデプロイする場合
+
+作り直すと EC2 の IP アドレスが変わるため、GitHub Secrets を更新します。また、デプロイの間だけ SSH をすべての IP に開けます。
+
+```powershell
+gh secret set EC2_HOST --body (terraform output -raw ec2_public_ip)
+terraform apply -var="allow_ssh_from_anywhere=true"
+
+# デプロイが終わったら、必ず閉じる
+terraform apply
+```
+
+### 困ったとき
+
+| 状況 | 対応 |
+|---|---|
+| SSH で接続できない | 自分の IP が変わっていないか確認し、`terraform.tfvars` を直して `terraform apply` を実行する |
+| アプリが起動しない | EC2 で `sudo cat /var/log/cloud-init-output.log` と `sudo journalctl -u StudentManagement` を確認する |
+| 初期設定やテスト用 SQL の変更を反映したい | `terraform apply -replace="aws_instance.main"` で EC2 を作り直し、アプリを配置し直す。DB の既存のテーブルとデータは変わらない |
 
 ## 今後の課題
 - ページングと並び替え

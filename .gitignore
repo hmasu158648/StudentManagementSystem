@@ -38,3 +38,19 @@ out/
 
 ### Claude Code ###
 CLAUDE.md
+
+### Terraform ###
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+.terraformrc
+terraform.rc
+
+### 秘密鍵 ###
+*.pem

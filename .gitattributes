@@ -1,3 +1,6 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+*.tf text eol=lf
+*.tftpl text eol=lf
+.terraform.lock.hcl text eol=lf

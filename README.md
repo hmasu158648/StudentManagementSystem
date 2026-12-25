@@ -316,7 +316,7 @@ H2 とモックを使うため、MySQL がなくても実行できます。全10
 
 ## CI/CD
 
-GitHub Actions ([`.github/workflows/JavaTest.yml`](.github/workflows/JavaTest.yml)) は、`main` への push と、`main` 向けのプルリクエストで実行します。
+GitHub Actions ([`.github/workflows/JavaTest.yml`](.github/workflows/JavaTest.yml)) は、`main` への push と、`main` 向けのプルリクエストで実行します。変更が Markdown ファイルだけの場合は実行しません。
 
 [1] テストの実行  
 [2] 実行可能 JAR のビルド  

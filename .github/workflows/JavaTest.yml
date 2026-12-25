@@ -3,11 +3,16 @@ name: Java CD with Gradle
 
 # ===== 実行トリガー =====
 # mainブランチへのpush、およびmain向けのプルリクエスト作成・更新時に実行する
+# 変更がMarkdownファイルだけの場合は、アプリの動作に影響しないため実行しない
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
 
 # ===== 共通の環境変数 =====
 env:

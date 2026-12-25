@@ -2,7 +2,14 @@
 
 受講生と、受講しているコース、申込状況を管理する REST API です。自動テスト、GitHub Actions による CI/CD、Terraform による AWS 環境の構築まで行っています。
 
+## デモ
+
+Swagger UI から、登録、検索、コースの追加と削除、申込状況の変更を実行した様子です。400、404、409 のエラー応答も確認できます。
+
+https://github.com/user-attachments/assets/c35105ee-e934-40ea-81f3-f6cc2cdcf636
+
 ## 目次
+- [デモ](#デモ)
 - [使用技術](#使用技術)
 - [API 一覧](#api-一覧)
 - [主な仕様](#主な仕様)

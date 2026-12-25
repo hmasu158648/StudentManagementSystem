@@ -28,6 +28,8 @@ env:
 # ===== ジョブ定義 =====
 jobs:
   # テスト、ビルド、EC2へのデプロイを行う
+  # デプロイ（[7]と[8]）は、リポジトリの変数DEPLOY_ENABLEDがtrueのときだけ実行する
+  # （EC2を停止または削除している間は、テストとビルドだけを行うため）
   deploy:
 
     # 実行環境（Ubuntu）
@@ -61,6 +63,7 @@ jobs:
 
       # [7] JARファイルをEC2へ転送（scp）
       - name: SCP Copy Application to EC2
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
         env:
           # EC2接続用の秘密鍵（pemファイルの内容）をSecretsから取得する
           PRIVATE_KEY: ${{ secrets.AWS_EC2_PRIVATE_KEY }}
@@ -70,6 +73,7 @@ jobs:
 
       # [8] EC2にSSH接続し、アプリケーションを新しいJARに入れ替える
       - name: SSH Application Deploy
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
         uses: appleboy/ssh-action@master
         with:
           # 接続先ホスト

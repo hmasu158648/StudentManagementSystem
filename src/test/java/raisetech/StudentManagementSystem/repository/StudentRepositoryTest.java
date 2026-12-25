@@ -270,6 +270,34 @@ class StudentRepositoryTest {
   }
 
   @Test
+  void 削除フラグを指定せずに更新した場合_未削除のままほかの項目が更新されること() {
+    Student student = sut.searchStudent(1);
+    student.setArea("兵庫県");
+    student.setIsDeleted(null);
+
+    sut.updateStudent(student);
+
+    Student actual = sut.searchStudent(1);
+
+    assertThat(actual.getArea()).isEqualTo("兵庫県");
+    assertThat(actual.getIsDeleted()).isFalse();
+  }
+
+  @Test
+  void 削除フラグを指定せずに更新した場合_削除済みのままほかの項目が更新されること() {
+    Student student = sut.searchStudent(3);
+    student.setArea("兵庫県");
+    student.setIsDeleted(null);
+
+    sut.updateStudent(student);
+
+    Student actual = sut.searchStudent(3);
+
+    assertThat(actual.getArea()).isEqualTo("兵庫県");
+    assertThat(actual.getIsDeleted()).isTrue();
+  }
+
+  @Test
   void 受講生のコースが登録されること() {
     StudentCourse studentCourse = new StudentCourse();
     studentCourse.setCourseName("AIエンジニア育成コース");

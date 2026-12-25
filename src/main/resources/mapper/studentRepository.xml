@@ -99,11 +99,14 @@
     VALUES (#{studentCourseId}, #{status})
   </insert>
 
-  <!-- 受講生を更新（削除フラグを含むので論理削除にも使う） -->
+  <!-- 受講生を更新（削除フラグを含むので論理削除にも使う。削除フラグの指定がなければ、今の値を変えない） -->
   <update id="updateStudent">
     UPDATE students
     SET name = #{name}, kana_name = #{kanaName}, nickname = #{nickname}, email = #{email},
-    area = #{area}, age = #{age}, sex = #{sex}, remark = #{remark}, is_deleted = #{isDeleted}
+    area = #{area}, age = #{age}, sex = #{sex}, remark = #{remark}
+    <if test="isDeleted != null">
+      , is_deleted = #{isDeleted}
+    </if>
     WHERE id = #{id}
   </update>
 

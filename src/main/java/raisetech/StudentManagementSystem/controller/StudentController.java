@@ -169,6 +169,7 @@ public class StudentController {
           
           - 受講生は、ID以外のすべての項目が更新対象です
           - 削除フラグ（isDeleted）を true にすると、データを消さずに削除済みとして扱います（論理削除）
+          - 削除フラグを省略した場合は、今の値を変更しません
           - コース情報は、コース名のみ更新されます（開始日時・終了日時は変更されません）
           - 申込状況は更新されません（変更は PUT /students/{studentId}/courses/{courseId}/status を使います）
           """,

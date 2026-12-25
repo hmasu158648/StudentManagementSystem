@@ -71,6 +71,7 @@ public interface StudentRepository {
   /**
    * 受講生情報を更新します。
    * 削除フラグ(is_deleted)も更新対象のため、論理削除にも利用できます。
+   * 削除フラグがnullの場合は、今の値を変えません。
    *
    * @param student 更新する受講生（idで更新対象を特定）
    */

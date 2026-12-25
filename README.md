@@ -6,7 +6,14 @@
 
 Swagger UI から、登録、検索、コースの追加と削除、申込状況の変更を実行した様子です。400、404、409 のエラー応答も確認できます。
 
+<img width="1000" alt="Swagger UI で API を順に実行するデモ" src="https://github.com/user-attachments/assets/8cc74c85-53d3-4bb7-b6a1-f5c163828138" />
+
+<details>
+<summary>動画で見る (一時停止、早送り、全画面表示ができます)</summary>
+
 https://github.com/user-attachments/assets/c35105ee-e934-40ea-81f3-f6cc2cdcf636
+
+</details>
 
 ## 目次
 - [デモ](#デモ)

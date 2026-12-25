@@ -331,8 +331,8 @@ GitHub Actions ([`.github/workflows/JavaTest.yml`](.github/workflows/JavaTest.ym
 [4] EC2 上のサービスを再起動 (停止中の場合は起動)
 
 - 接続情報は GitHub Secrets (`EC2_HOST`、`AWS_EC2_PRIVATE_KEY`) で管理します。
-- プルリクエストの時点でも、EC2 へのデプロイまで実行します。
-- EC2 を停止している間は、[3] の転送で失敗します。
+- [3] と [4] のデプロイは、リポジトリの変数 `DEPLOY_ENABLED` が `true` のときだけ実行します。EC2 を停止または削除している間は、テストとビルドだけを行います。
+- デプロイが有効な間は、プルリクエストの時点でもデプロイまで実行します。
 
 ## AWS 環境の構築と削除
 
@@ -394,14 +394,16 @@ terraform destroy
 
 ### GitHub Actions でデプロイする場合
 
-作り直すと EC2 の IP アドレスが変わるため、GitHub Secrets を更新します。また、デプロイの間だけ SSH をすべての IP に開けます。
+作り直すと EC2 の IP アドレスが変わるため、GitHub Secrets を更新します。また、デプロイの間だけ、SSH をすべての IP に開け、`DEPLOY_ENABLED` を `true` にします。
 
 ```powershell
 gh secret set EC2_HOST --body (terraform output -raw ec2_public_ip)
 terraform apply -var="allow_ssh_from_anywhere=true"
+gh variable set DEPLOY_ENABLED --body true
 
-# デプロイが終わったら、必ず閉じる
+# デプロイが終わったら、必ず閉じて、デプロイを無効に戻す
 terraform apply
+gh variable set DEPLOY_ENABLED --body false
 ```
 
 ### 困ったとき

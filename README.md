@@ -1,6 +1,6 @@
 # StudentManagementSystem
 
-受講生と、受講しているコース、申込状況を管理する REST API です。Java の講座の課題として作成しました。
+受講生と、受講しているコース、申込状況を管理する REST API です。自動テスト、GitHub Actions による CI/CD、Terraform による AWS 環境の構築まで行っています。
 
 ## 目次
 - [使用技術](#使用技術)
@@ -325,7 +325,7 @@ GitHub Actions ([`.github/workflows/JavaTest.yml`](.github/workflows/JavaTest.ym
 
 - 接続情報は GitHub Secrets (`EC2_HOST`、`AWS_EC2_PRIVATE_KEY`) で管理します。
 - プルリクエストの時点でも、EC2 へのデプロイまで実行します。
-- 学習用の EC2 を停止している間は、[3] の転送で失敗します。
+- EC2 を停止している間は、[3] の転送で失敗します。
 
 ## AWS 環境の構築と削除
 
